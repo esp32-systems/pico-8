@@ -16,7 +16,7 @@
 #include "p8_machine.h"
 
 typedef struct {
-    int x,y,homeX,homeY,startX,wrap,width,wide,height,tab,offX,offY;
+    int x,y,homeX,homeY,startX,wrap,width,wide,height,tab,offX,offY,lastX,lastY;
     int colour,behind,outline,outlineColour,most,rowHeight;
     bool pads,isWide,isTall,stripes,inverts,isSolid,underlines,isCustom,noInside;
 } STATE;
@@ -37,7 +37,7 @@ static void _Draw(STATE *s,const uint8_t *rows,int count,int wide,int cellW,int 
     const int sx = s->isWide ? 2 : 1,sy = s->isTall ? 2 : 1,x = s->x + s->offX,y = s->y + s->offY;
     if (s->isSolid) {
         const int edge = pads ? 1 : 0;
-        DRWRectangle(x - edge,y - edge,x + cellW * sx - 1 - edge + (edge ? 0 : 0),y + cellH * sy - 1 - edge,_Colour(s->behind),true);
+        DRWRectangle(x - edge,y - edge,x + cellW * sx - 1 - edge,y + cellH * sy - 1 - edge,_Colour(s->behind),true);
     }
     if (s->outline) for (int n = 0;n < 8;n++) if (s->outline >> n & 1) {
         const int at = (n < 4) ? n : n + 1;
@@ -62,6 +62,7 @@ static void _Character(STATE *s,uint8_t c) {
     }
     const int sx = s->isWide ? 2 : 1;
     if (s->x + width * sx > s->wrap && s->wrap > 0 && s->x > s->startX) { s->x = s->startX;s->y += s->rowHeight; }
+    s->lastX = s->x;s->lastY = s->y;
     s->y -= lift;
     _Draw(s,rows,count,8,width,s->height,s->pads);
     s->y += lift;
@@ -120,18 +121,16 @@ int DRWPrint(const uint8_t *t,size_t size,bool hasPlace,int x,int y,FIX colour) 
             case 3: s.x += _Value(NEXT()) - 16;break;
             case 4: s.y += _Value(NEXT()) - 16;break;
             case 5: s.x += _Value(NEXT()) - 16;s.y += _Value(NEXT()) - 16;break;
-            case 7: while (t < end && *t != ' ' && *t >= 16) t++; break;            // Sounds, below in p8_sound.c when it is written
+            case 7: t = SNDPrinted(t,end);break;
             case 8: s.x -= s.width * (s.isWide ? 2 : 1);break;
             case 9: { const int from = (s.isCustom && (p8RAM[A_FONT + 5] & 2)) ? s.homeX : 0;if (s.tab > 0) s.x = from + ((s.x - from) / s.tab + 1) * s.tab;break; }
             case 10: s.x = s.startX;s.y += s.rowHeight;s.rowHeight = s.height * (s.isTall ? 2 : 1);break;
             case 11: {
-                const int at = _Value(NEXT()),wasX = s.x,wasY = s.y,most = s.most;
+                const int at = _Value(NEXT()),wasX = s.x,wasY = s.y,most = s.most,lastX = s.lastX,lastY = s.lastY;
                 const uint8_t over = NEXT();
-                s.x += at % 4 - 2 - s.width;s.y += at / 4 - 8;
-                s.x += s.width - ((s.isWide ? 2 : 1) * s.width - s.width);
-                s.x -= s.width;s.x += 0;
+                s.x = s.lastX + at % 4 - 2;s.y = s.lastY + at / 4 - 8;      // From where the last character began
                 if (over >= 16) _Character(&s,over);
-                s.x = wasX;s.y = wasY;s.most = most;
+                s.x = wasX;s.y = wasY;s.most = most;s.lastX = lastX;s.lastY = lastY;
                 break;
             }
             case 12: s.colour = _Value(NEXT()) & 15;break;

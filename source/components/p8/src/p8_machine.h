@@ -75,6 +75,16 @@ extern int p8TexturedBits;                                                      
 extern const uint8_t p8Font[256][5];
 int DRWPrint(const uint8_t *text,size_t size,bool hasPlace,int x,int y,FIX colour); // How far right it got
 
+//
+//      Sound (p8_sound.c)
+//
+void SNDReset(void);
+void SNDPlay(int n,int channel,int offset,int length);
+void SNDMusic(int n,int fade,int mask);
+int SNDStatus(int n);
+int SNDSerial(uint32_t from,int size);
+const uint8_t *SNDPrinted(const uint8_t *text,const uint8_t *end);
+
 #ifdef __cplusplus
 }
 #endif
