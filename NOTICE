@@ -1,4 +1,4 @@
-Jupiter Ace emulator
+Lua-8
 Copyright (c) 2026 Paul Robson
 
 It is under the MIT License, which is in LICENSE. It has parts by others, under their own licences :
@@ -14,11 +14,14 @@ It is under the MIT License, which is in LICENSE. It has parts by others, under 
     ESP-IDF (Apache License 2.0), TinyUSB (MIT License) and Espressif's audio codec driver (Apache
     License 2.0) : the board only, and downloaded when it is built.
 
-These are not under the MIT License. They are here with their owner's permission, which was given
-personally to Paul Robson, about twenty years ago :
+    z8lua, by Sam Hocevar and others, in source/components/lua : Lua 5.2 (Copyright (c) 1994-2015
+    Lua.org, PUC-Rio, MIT License) with PICO-8's numbers and shorthand (WTFPL, version 2). It was
+    changed here. The licences are in its files.
 
-    The Jupiter Ace's ROM, in source/components/ace/src/ace_rom.c.
+    The cartridges' font, from zepto8 : public domain (CC0 1.0).
 
-    Boldfield Computing's software, in the directory "software".
+How some commands behave was found out from zepto8, by Sam Hocevar (WTFPL, version 2), and from
+PICO-8's published manual.
 
-No other Jupiter Ace software is included, and that permission is for nothing else.
+PICO-8 is by Lexaloffle Games. This isn't by them, and has none of their program in it. No
+cartridges by others are included.

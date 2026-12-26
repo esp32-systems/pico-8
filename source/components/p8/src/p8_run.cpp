@@ -66,7 +66,7 @@ static lua_State *stepIn = NULL;
 static uint8_t breaks[8192];                                                        // A bit for each line
 static int breakCount = 0;
 static uint64_t everDone = 0;
-static uint8_t shown[128 * 128];
+static uint8_t shown[128 * 128] __attribute__((aligned(4)));
 
 static uint8_t buttons[8];
 static uint16_t heldFor[8][7];
@@ -100,6 +100,19 @@ static void _Present(void) {                                                    
     const uint8_t mode = p8RAM[A_MODE];
     const uint8_t *palette = p8RAM + A_SHOWN,*second = p8RAM + A_SECOND;
     const uint8_t high = p8RAM[A_HIGH_MODE];
+    if (mode == 0 && (high & 0xF0) != 0x10) {                                       // Nearly always : two pixels at a time
+        static uint16_t pairs[256];
+        static uint8_t was[16];
+        static bool ready = false;
+        if (!ready || memcmp(was,palette,16) != 0) {
+            for (int i = 0;i < 256;i++) pairs[i] = (palette[i & 15] & 0x8F) | ((palette[i >> 4] & 0x8F) << 8);
+            memcpy(was,palette,16);ready = true;
+        }
+        uint16_t *to = (uint16_t *)shown;
+        for (int i = 0;i < 0x2000;i++) *to++ = pairs[from[i]];
+        frames++;
+        return;
+    }
     for (int y = 0;y < 128;y++) {
         const bool other = (high & 0xF0) == 0x10 && (p8RAM[0x5F70 + (y >> 3)] >> (y & 7) & 1);
         for (int x = 0;x < 128;x++) {
@@ -256,20 +269,74 @@ static int _Main(lua_State *L) {
     return 0;
 }
 
-static void *_Allocate(void *,void *p,size_t,size_t size) {
+//
+//      Lua's memory. It asks for very many small pieces, and says how large each was when it is done with it, so they
+//      are kept in a list for each size and used again. The board's own way took a fifth of a busy cartridge's time.
+//      The first ones are in the chip's memory, which is quicker. All of it is given back when the cartridge ends.
+//
+#define SMALL           (256)                                                       // Larger pieces are the system's
+#define BLOCK           (32 * 1024)
+#define FAST            (48 * 1024)                                                 // How much of the chip's is used
+
+typedef struct block { struct block *next; } BLOCKS;
+static BLOCKS *blocks;
+static void *spare[SMALL / 16 + 1];
+static uint8_t *blockAt,*blockEnd;
+static int fastLeft;
+
+static void *_System(void *p,size_t size) {
     #ifdef RUNTIME
-    if (size == 0) { free(p);return NULL; }
     return realloc(p,size);
     #else
-    if (size == 0) { heap_caps_free(p);return NULL; }
     return heap_caps_realloc(p,size,MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     #endif
+}
+
+static void *_Piece(int each) {                                                     // each * 16 bytes
+    void *p = spare[each];
+    if (p != NULL) { spare[each] = *(void **)p;return p; }
+    const size_t size = each * 16;
+    if ((size_t)(blockEnd - blockAt) < size) {
+        BLOCKS *b = NULL;
+        #ifndef RUNTIME
+        if (fastLeft >= BLOCK / 2) { b = (BLOCKS *)heap_caps_malloc(BLOCK / 2,MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);fastLeft = (b == NULL) ? 0 : fastLeft - BLOCK / 2; }
+        if (b != NULL) blockEnd = (uint8_t *)b + BLOCK / 2;
+        #endif
+        if (b == NULL) { b = (BLOCKS *)_System(NULL,BLOCK);if (b == NULL) return NULL; blockEnd = (uint8_t *)b + BLOCK; }
+        b->next = blocks;blocks = b;
+        blockAt = (uint8_t *)b + 16;
+    }
+    p = blockAt;blockAt += size;
+    return p;
+}
+
+static void _NoBlocks(void) {
+    while (blocks != NULL) { BLOCKS *b = blocks;blocks = b->next;free(b); }
+    memset(spare,0,sizeof(spare));
+    blockAt = blockEnd = NULL;fastLeft = FAST;
+}
+
+static void *_Allocate(void *,void *p,size_t was,size_t size) {
+    const int from = (p != NULL && was <= SMALL) ? (was + 15) / 16 : 0,to = (size <= SMALL) ? (size + 15) / 16 : 0;
+    if (p == NULL && size == 0) return NULL;
+    if (from != 0 && from == to) return p;
+    if (from == 0 && to == 0 && size != 0) return _System(p,size);                  // Large, before and after
+    void *is = NULL;
+    if (size != 0) {
+        is = to ? _Piece(to) : _System(NULL,size);
+        if (is == NULL) return NULL;
+        if (p != NULL) memcpy(is,p,was < size ? was : size);
+    }
+    if (from) { *(void **)p = spare[from];spare[from] = p; }
+    else free(p);
+    return is;
 }
 
 static void *_Thread(void *) {
     pthread_mutex_lock(&lock);
     while (!itsTurn) pthread_cond_wait(&changed,&lock);
     pthread_mutex_unlock(&lock);
+    _NoBlocks();
     lua_State *L = lua_newstate(_Allocate,NULL);
     if (L == NULL) { state = P8_FAILED;snprintf(message,sizeof(message),"There is no memory for it"); }
     else {
@@ -285,6 +352,7 @@ static void *_Thread(void *) {
         if (asked == 0 || asked == ASK_STOP) _Present();
         current = NULL;
         lua_close(L);
+        _NoBlocks();
     }
     pthread_mutex_lock(&lock);
     isAlive = false;itsTurn = false;

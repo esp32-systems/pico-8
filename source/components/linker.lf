@@ -18,3 +18,13 @@
 archive: libesp_system.a
 entries:
     clk (noflash)
+
+#
+#       The middle of Lua, in the chip's memory. It is where nearly all of a cartridge's time goes.
+#
+[mapping:lua_in_iram]
+archive: libcomponents.a
+entries:
+    lvm (noflash_text)
+    ltable (noflash_text)
+    ldo (noflash_text)
