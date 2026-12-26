@@ -11,7 +11,7 @@
 
 #include <runtime.h>
 #ifdef CPU_DEBUGGER
-#include "z80_debugger.h"
+#include "lua_debugger.h"
 #endif
 
 static SDL_Window *mainWindow = NULL;
@@ -51,7 +51,7 @@ void SYSOpen(bool muteSound,bool isHeadless) {
     if (!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO|SDL_INIT_GAMEPAD))    {             // Try to initialise SDL Video and Audio
         exit(printf( "SDL could not initialize! SDL_Error: %s\n", SDL_GetError()));
     }
-    mainWindow = SDL_CreateWindow("Jupiter Ace",                                  // Try to create a window,
+    mainWindow = SDL_CreateWindow("Lua-8",                                  // Try to create a window,
                             DSP_WIDTH,DSP_HEIGHT,SDL_WINDOW_RESIZABLE);             // the size of the display.
     if (mainWindow == NULL) {
         exit(printf( "Window could not be created! SDL_Error: %s\n", SDL_GetError() ));

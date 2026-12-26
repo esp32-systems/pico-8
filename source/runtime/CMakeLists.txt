@@ -15,7 +15,7 @@
 #       and its sources below.
 #
 cmake_minimum_required(VERSION 3.13)
-project(runtime C)
+project(runtime C CXX)
 
 if (NOT CMAKE_BUILD_TYPE)                                                           # Optimised, unless asked otherwise
     set(CMAKE_BUILD_TYPE Release)                                                   # (-DCMAKE_BUILD_TYPE=Debug).
@@ -51,7 +51,7 @@ add_compile_options(-Wall -Wno-unused-variable -Wno-unused-function -Werror -Wno
 include_directories(include)
 set(LIBDIR ${ROOTDIR}/components)
 include_directories(${LIBDIR}/include)
-foreach(part common display usb keyboard hid sound storage roms network z80 ay8910 ace control)
+foreach(part common display usb keyboard hid sound storage network lua p8 control)
     include_directories(${LIBDIR}/${part}/include)
 endforeach()
 
@@ -63,7 +63,7 @@ file(GLOB_RECURSE RUNTIME_SOURCES "source/*.c")
 file(GLOB APP_TOP_SOURCES "${APPDIR}/*.[csS]")
 file(GLOB_RECURSE APP_SOURCES "${APPDIR}/app/*.[csS]")
 include_directories(${APPDIR}/include)
-include_directories(${LIBDIR}/z80/debugger)
+include_directories(${LIBDIR}/lua/debugger)
 #
 #       An application that needs more than its own directory (as its CMakeLists.txt does on
 #       the board) has a runtime.cmake, which adds them to APP_SOURCES and include_directories.
@@ -93,14 +93,13 @@ file(GLOB_RECURSE SHARED_LIB
     "${LIBDIR}/common/src/font.c"
     "${LIBDIR}/keyboard/src/*.c"
     "${LIBDIR}/hid/src/*.c"
-    "${LIBDIR}/roms/src/*.c"
-    "${LIBDIR}/ace/src/*.c"
-    "${LIBDIR}/ay8910/src/*.c"
+    "${LIBDIR}/lua/src/*.cpp"
+    "${LIBDIR}/p8/src/*.c"
+    "${LIBDIR}/p8/src/*.cpp"
     "${LIBDIR}/control/src/*.c"
-    "${LIBDIR}/z80/src/*.c"
     "${LIBDIR}/network/src/network.c")
 if (CPU_DEBUGGER)
-    file(GLOB debugger_sources "${LIBDIR}/z80/debugger/*.c")
+    file(GLOB debugger_sources "${LIBDIR}/lua/debugger/*.c")
     list(APPEND SHARED_LIB ${debugger_sources})
 endif()
 list(APPEND SHARED_LIB
@@ -114,6 +113,14 @@ list(APPEND SHARED_LIB
 #       gets only the parts it uses (the tests have no machine).
 #
 add_library(shared STATIC ${SHARED_LIB})
+#
+#       Lua is C++, as its numbers are a class. It is by others, so its warnings aren't ours.
+#
+file(GLOB lua_sources "${LIBDIR}/lua/src/*.cpp")
+set_source_files_properties(${lua_sources} PROPERTIES COMPILE_OPTIONS "-w")
+set_property(TARGET shared PROPERTY CXX_STANDARD 17)
+find_package(Threads REQUIRED)
+target_link_libraries(shared PUBLIC Threads::Threads)
 #
 #       commit.h (BUILD_COMMIT, the git commit), written at every build : see commit.cmake.
 #

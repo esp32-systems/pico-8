@@ -18,13 +18,3 @@
 archive: libesp_system.a
 entries:
     clk (noflash)
-
-#
-#       The Z80 is in ace_machine.c : its jump table and its tables are read for every instruction, so they are in
-#       internal RAM.
-#
-[mapping:ace_cpu]
-archive: libcomponents.a
-entries:
-    z80 (noflash_data)
-    ace_machine (noflash_data)

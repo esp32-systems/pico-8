@@ -463,6 +463,7 @@ CALL(_stat) {
         case 32: case 33: case 34: case 36: RUNGetMouse(&x,&y,&buttons,&wheel);return _GiveInt(L,(n == 32) ? x : (n == 33) ? y : (n == 34) ? buttons : wheel);
         case 110: lua_pushboolean(L,p8IsStepped);return 1;
     }
+    if (n == 28) { lua_pushboolean(L,p8Host.isKeyDown != NULL && p8Host.isKeyDown(_Int(L,2)));return 1; }
     if (n >= 80 && n <= 95) { if (p8Host.clock != NULL) p8Host.clock(now,n >= 90); return _GiveInt(L,(n % 10 < 6) ? now[n % 10] : 0); }
     if (n == 57) { lua_pushboolean(L,SNDStatus(57));return 1; }
     if (n >= 16 && n <= 26) return _GiveInt(L,SNDStatus(n + 30));

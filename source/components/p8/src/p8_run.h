@@ -28,6 +28,8 @@ int RUNPressedAll(void);
 bool RUNKeyWaits(void);
 int RUNGetKey(void);
 void RUNGetMouse(int *x,int *y,int *buttons,int *wheel);
+lua_State *RUNCurrent(void);                                                        // Where it is, when the other thread looks at it. Or NULL
+void RUNHook(bool on);
 void RUNSetMenuItem(int n,const char *label,bool hasCall);
 void P8AddCommands(lua_State *L);                                                   // (p8_lua.cpp)
 bool P8CallMenu(lua_State *L,int n,int buttons);

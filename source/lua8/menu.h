@@ -14,8 +14,12 @@
 #include <stdbool.h>
 
 bool MENKey(uint8_t code);                                                          // One has gone down : true if it is the menu's
+void MENOpen(void);
 bool MENUpdate(void);                                                               // Call it all the time : true if it is open
 void SETLoad(void);                                                                 // Before the command line's options
 bool SETSave(void);
+void SETStartLast(void);                                                             // The cartridge that was in, if that is wanted
+int SETGetStarts(void);
+void SETSetStarts(int on);
 int SETGetVolume(void);
 void SETSetVolume(int percent);

@@ -2,7 +2,7 @@
 // *******************************************************************************************
 //
 //      Name :      menu.c
-//      Purpose :   The menu : resetting, programs, cards, cartridges, and the settings.
+//      Purpose :   The menu : cartridges, what a cartridge adds to it, and the settings.
 //      Date :      26th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
@@ -27,7 +27,7 @@
 #include <strings.h>
 #include "menu.h"
 #include "input.h"
-#include "ace_module.h"
+#include "p8_module.h"
 #include "display_module.h"
 #include "sound_module.h"
 #include "storage_module.h"
@@ -46,6 +46,7 @@
 #define BOX_HEIGHT      ((ROWS + 2) * CELL_HEIGHT)
 #define BOX_X           ((DSP_WIDTH - BOX_WIDTH) / 2)
 #define BOX_Y           ((DSP_HEIGHT - BOX_HEIGHT) / 2)
+#define OWN_CHOSEN      (0x70)                                                      // The buttons that menuitem() is told of
 #define KEYS            (16)                                                        // In the queue, a power of 2
 
 #define COLOUR_BORDER   (0x404040)
@@ -74,7 +75,6 @@ static int selected = 0;
 static uint8_t keyQueue[KEYS];                                                      // From the keyboard's handler
 static uint32_t keysIn = 0,keysOut = 0;
 static bool browsing = false;                                                       // Choosing a file
-static bool startsIt = false;                                                       // and start it
 static ENTRY *entries = NULL;                                                       // What is in the directory
 static int entryCount,entry,top;                                                    // How many, the one chosen, the first shown
 static char directory[FS_MAXFILENAMESIZE+1] = "";                                   // Where it is looking
@@ -84,7 +84,6 @@ static char shown[ROWS][COLUMNS];                                               
 static bool shownLit[ROWS];                                                         // and the row that is chosen
 static bool drawBox = true;                                                         // None of it is
 
-static void _Open(void);
 static void _Close(void);
 
 // *******************************************************************************************
@@ -100,22 +99,27 @@ static void _Say(const char *format,...) {
     va_end(args);
 }
 
-static void _Reset(void) { _Close();INPRestart(); }
+static void _Reset(void) { _Close();P8Restart(); }
 
 static const char *_Last(const char *name) {                                        // Without its directory
     const char *slash = strrchr(name,'/');
     return (slash == NULL || slash[1] == '\0') ? name : slash + 1;
 }
 
-static void _File(const char *where,char *buffer,int size) { snprintf(buffer,size,"%s",where[0] ? _Last(where) : "Empty"); }
-static void _Tape(char *buffer,int size) { _File(TAPWhere(),buffer,size); }
-static void _Position(char *buffer,int size) { snprintf(buffer,size,"%d%%%s",TAPPosition(),TAPIsTurning() ? ", turning" : ""); }
-static void _Rewind(void) { TAPRewind();_Say("It is at the start"); }
-static void _Fast(char *buffer,int size) { snprintf(buffer,size,"%s",TAPGetFast() ? "Fast" : "Real"); }
-static void _ChangeFast(int direction) { TAPSetFast(!TAPGetFast()); }
-static void _StartTape(void) {
-    if (TAPWhere()[0] == '\0') { _Say("There is no tape");return; }
-    _Close();INPStartTape();
+static void _Cart(char *buffer,int size) { snprintf(buffer,size,"%s",FILWhere()[0] ? _Last(FILWhere()) : "None"); }
+
+//
+//      What the cartridge has added, with menuitem(). It is called with the buttons, and may keep the menu open.
+//
+static void _Own(int n,char *buffer,int size) { snprintf(buffer,size,"%s",P8GetMenuItem(n) ? P8GetMenuItem(n) : "-"); }
+static void _Own1(char *b,int size) { _Own(1,b,size); }
+static void _Own2(char *b,int size) { _Own(2,b,size); }
+static void _Own3(char *b,int size) { _Own(3,b,size); }
+static void _Own4(char *b,int size) { _Own(4,b,size); }
+static void _Own5(char *b,int size) { _Own(5,b,size); }
+static void _ChooseOwn(int n,int buttons) {
+    if (P8GetMenuItem(n) == NULL) return;
+    if (!P8ChooseMenuItem(n,buttons) && buttons == OWN_CHOSEN) _Close();
 }
 
 static void _Speed(char *buffer,int size) {
@@ -128,49 +132,32 @@ static void _ChangeSpeed(int direction) { MCHSetSpeed(MCHGetSpeed() == 1 ? 0 : 1
 static void _Volume(char *buffer,int size) { snprintf(buffer,size,"%d%%",SETGetVolume()); }
 static void _ChangeVolume(int direction) { SETSetVolume((SETGetVolume() / 10 * 10 + direction * 10 + 110) % 110); }
 
-static void _Turbo(char *buffer,int size) { snprintf(buffer,size,"%s",MCHGetTurbo() ? "Turbo" : "Real"); }
-static void _ChangeTurbo(int direction) { MCHSetTurbo(!MCHGetTurbo()); }
+static void _Pad(char *buffer,int size) { snprintf(buffer,size,"%s",INPGetSwapped() ? "O right, X bottom" : "O bottom, X right"); }
+static void _ChangePad(int direction) { INPSetSwapped(!INPGetSwapped()); }
+static void _Starts(char *buffer,int size) { snprintf(buffer,size,"%s",SETGetStarts() ? "The last one" : "None"); }
+static void _ChangeStarts(int direction) { SETSetStarts(!SETGetStarts()); }
 
-static void _Pad(char *buffer,int size) { snprintf(buffer,size,"%s",KEYPadName(KEYGetPad())); }
-static void _ChangePad(int direction) { KEYSetPad((KEYGetPad() + direction + KEY_LAYOUTS) % KEY_LAYOUTS); }
-static void _RAM(char *buffer,int size) { snprintf(buffer,size,"%dK",3 + MCHGetRAM() * 16); }
-static void _ChangeRAM(int direction) { MCHSetRAM((MCHGetRAM() + direction + 4) % 4);_Say("Restart it now"); }
-static void _Colour(char *buffer,int size) { snprintf(buffer,size,"%s",MCHGetColour() ? "In" : "Out"); }
-static void _ChangeColour(int direction) { MCHSetColour(!MCHGetColour()); }
-static void _PSG(char *buffer,int size) { snprintf(buffer,size,"%s",MCHGetPSG() ? "In" : "Out"); }
-static void _ChangePSG(int direction) { MCHSetPSG(!MCHGetPSG()); }
-static void _NewTape(void) {
-    char name[FS_MAXFILENAMESIZE+1];
-    if (!STGIsAvailable() || !TAPNew(name,sizeof(name))) { _Say("It can't be made");return; }
-    settingsChanged = true;_Say("%s is made, and is in",name);
-}
-
-static void _Browse(bool starts);
-static void _BrowseTape(void) { _Browse(false); }
-static void _BrowseStart(void) { _Browse(true); }
+static void _Browse(void);
 
 static const ITEM items[] = {
-    { "Restart",NULL,NULL,_Reset },
-    { "Start a file",NULL,NULL,_BrowseStart },
+    { "Start a cartridge",_Cart,NULL,_Browse },
+    { "Restart it",NULL,NULL,_Reset },
     { NULL,NULL,NULL,NULL },
-    { "Memory",_RAM,_ChangeRAM,NULL },
-    { "ETI's colour board",_Colour,_ChangeColour,NULL },
-    { "AY-3-8910 sound",_PSG,_ChangePSG,NULL },
+    { "Its own : 1",_Own1,NULL,NULL },
+    { "          2",_Own2,NULL,NULL },
+    { "          3",_Own3,NULL,NULL },
+    { "          4",_Own4,NULL,NULL },
+    { "          5",_Own5,NULL,NULL },
     { NULL,NULL,NULL,NULL },
-    { "Tape",_Tape,NULL,_BrowseTape },
-    { "Rewind it",_Position,NULL,_Rewind },
-    { "Restart, and start the tape",NULL,NULL,_StartTape },
-    { "New tape, to save on",NULL,NULL,_NewTape },
-    { "Tapes load",_Fast,_ChangeFast,NULL },
-    { NULL,NULL,NULL,NULL },
-    { "Z80",_Turbo,_ChangeTurbo,NULL },
+    { "When turned on, start",_Starts,_ChangeStarts,NULL },
     { "Speed",_Speed,_ChangeSpeed,NULL },
-    { "Pad",_Pad,_ChangePad,NULL },
+    { "Gamepad",_Pad,_ChangePad,NULL },
     { "Volume",_Volume,_ChangeVolume,NULL },
     { NULL,NULL,NULL,NULL },
     { "Close",NULL,NULL,_Close }
 };
-
+#define FIRST_OWN       (3)
+#define OWNS            (5)
 
 #define ITEMS           ((int)(sizeof(items) / sizeof(ITEM)))
 
@@ -181,22 +168,13 @@ static const ITEM items[] = {
 // *******************************************************************************************
 
 //
-//      It lists the directories, the files that suit, and "(none)". The machine isn't reset.
+//      It lists the directories, and the cartridges.
 //
-#define NOTHING_IN      "(none)"
 
 static int _Compare(const void *a,const void *b) {
     const ENTRY *ea = a,*eb = b;
     if (ea->isDirectory != eb->isDirectory) return ea->isDirectory ? -1 : 1;
     return strcasecmp(ea->name,eb->name);
-}
-
-static bool _IsWanted(const char *name) {
-    static const char *tapes[] = { ".tap",".wav",NULL };
-    const char *type = strrchr(name,'.');
-    if (startsIt && SNPIsSnapshot(name)) return true;
-    for (const char **t = tapes;type != NULL && *t != NULL;t++) if (strcasecmp(type,*t) == 0) return true;
-    return false;
 }
 
 static void _AddEntry(const char *name,bool isDirectory) {
@@ -206,7 +184,6 @@ static void _AddEntry(const char *name,bool isDirectory) {
 
 static void _ReadDirectory(void) {
     entryCount = entry = top = 0;
-    _AddEntry(NOTHING_IN,false);
     if (strcmp(directory,"/") != 0) _AddEntry("..",true);
     int first = entryCount;
     int32_t h = FSOpenDirectory(directory);
@@ -215,21 +192,21 @@ static void _ReadDirectory(void) {
     int32_t e;
     while (entryCount < MAX_ENTRIES && ((e = FSReadDirectory(h,&info)) == 0 || e == FSERR_BADNAME)) {
         if (e != 0 || info.name[0] == '.' || info.isHidden) continue;
-        if (info.isDirectory || _IsWanted(info.name)) _AddEntry(info.name,info.isDirectory);
+        if (info.isDirectory || FILIsCart(info.name)) _AddEntry(info.name,info.isDirectory);
     }
     FSCloseDirectory(h);
     qsort(entries + first,entryCount - first,sizeof(ENTRY),_Compare);
 }
 
-static void _Browse(bool starts) {
+static void _Browse(void) {
     if (!STGIsAvailable()) { _Say("There is no storage");return; }
     if (entries == NULL) entries = malloc(sizeof(ENTRY) * MAX_ENTRIES);
     if (entries == NULL) { _Say("There is no memory for it");return; }
-    const char *last = TAPWhere();
+    const char *last = FILWhere();
     snprintf(directory,sizeof(directory),"%s",(last[0] == '/') ? last : "/");       // It starts where the last one is.
     char *slash = strrchr(directory,'/');
     slash[(slash == directory) ? 1 : 0] = '\0';
-    browsing = true;startsIt = starts;
+    browsing = true;
     _ReadDirectory();
 }
 
@@ -251,15 +228,9 @@ static void _ChooseEntry(void) {
     if (name[1] != '\0') strcat(name,"/");
     strcat(name,e->name);
     if (e->isDirectory) { strcpy(directory,name);_ReadDirectory();return; }         // Into one
-    if (strcmp(e->name,NOTHING_IN) == 0) name[0] = '\0';
-    if (startsIt && name[0] != '\0') {
-        if (!INPStartFile(name)) { _Say("It can't be used");return; }
-        settingsChanged = !SNPIsSnapshot(name);
-        _Close();
-        return;
-    }
-    if (!TAPInsert(name)) { _Say("It can't be used");return; }
-    settingsChanged = true;browsing = false;
+    if (!FILStart(name,"")) { _Say("%s",P8CartError());return; }
+    settingsChanged = true;
+    _Close();
 }
 
 // *******************************************************************************************
@@ -292,7 +263,7 @@ static void _DrawCharacter(uint8_t *fb,int column,int row,uint8_t c,uint32_t ink
  * @brief      Work out what is shown, and draw it.
  */
 static void _Draw(void) {
-    const char *title = browsing ? (startsIt ? "Start a file" : "Tape") : "Jupiter Ace";
+    const char *title = browsing ? "Start a cartridge" : "Lua-8";
     memset(text,' ',sizeof(text));
     for (int row = 0;row < ROWS;row++) text[row][COLUMNS] = '\0';
     _Print(0,(COLUMNS - (int)strlen(title)) / 2,title);
@@ -348,7 +319,7 @@ static void _Draw(void) {
 //
 // *******************************************************************************************
 
-static void _Open(void) {
+void MENOpen(void) {
     if (open) return;
     open = changed = drawBox = true;browsing = false;selected = 0;message[0] = '\0';
     wasPaused = MCHIsPaused();
@@ -365,7 +336,7 @@ static void _Close(void) {
         DSPFillRect(BOX_X,BOX_Y,BOX_WIDTH,BOX_HEIGHT,0);
         DSPFlush(BOX_Y,BOX_HEIGHT);
     }
-    MCHDrawNextFrame();                                                            // (All of it)
+    MCHRedraw();                                                            // (All of it)
 }
 
 /**
@@ -401,10 +372,12 @@ static void _MenuKey(uint8_t code) {
             do { selected = (selected + direction) % ITEMS; } while (items[selected].name == NULL);
             break;
         case KEY_ENTER: case KEY_KPENTER:
+            if (selected >= FIRST_OWN && selected < FIRST_OWN + OWNS) { _ChooseOwn(selected - FIRST_OWN + 1,OWN_CHOSEN);break; }
             if (item->choose != NULL) { item->choose();break; }
             // Fall through : the same as right
             __attribute__((fallthrough));
         case KEY_LEFT: case KEY_RIGHT:
+            if (selected >= FIRST_OWN && selected < FIRST_OWN + OWNS) { _ChooseOwn(selected - FIRST_OWN + 1,(code == KEY_LEFT) ? P8_LEFT : P8_RIGHT);break; }
             if (item->change != NULL) { item->change(direction);settingsChanged = true; }
             break;
         case KEY_ESC:
@@ -420,7 +393,7 @@ static void _MenuKey(uint8_t code) {
 bool MENUpdate(void) {
     while (keysOut != __atomic_load_n(&keysIn,__ATOMIC_ACQUIRE)) {
         const uint8_t code = keyQueue[keysOut++ % KEYS];
-        if (code == KEY_SYSRQ) { if (open) _Close(); else _Open(); }
+        if (code == KEY_SYSRQ) { if (open) _Close(); else MENOpen(); }
         else if (open) {
             changed = true;message[0] = '\0';
             if (browsing) _BrowseKey(code); else _MenuKey(code);

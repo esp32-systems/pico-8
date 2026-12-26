@@ -3,7 +3,7 @@
 # *******************************************************************************************
 #
 #       Name :      control.py
-#       Purpose :   Control the Jupiter Ace emulator (on the board, or the PC) from the PC.
+#       Purpose :   Control Lua-8 (on the board, or the PC) from the PC.
 #       Date :      26th December 2026
 #       Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 #
@@ -14,8 +14,8 @@
 #       runtime's TCP port (make run ARGS=-control). The board's log is off while it does.
 #
 #       Files on the storage (SD card) can be listed, copied, renamed and deleted. The machine
-#       can be reset, stopped and run for a number of frames, its registers, memory and video
-#       RAM read and changed, programs loaded, and the display saved.
+#       can be reset, stopped and run for a number of frames, its memory and variables read and
+#       changed, cartridges started, and the display saved.
 #
 #       Run with no arguments, or -h, for the commands. Needs pyserial for the board.
 #
@@ -100,13 +100,13 @@ class Link:
                     line = self._ReadLine(end - time.time())
                 except ControlError:
                     break
-                if line.startswith("OK ACECONTROL"):
+                if line.startswith("OK LUA8CONTROL"):
                     time.sleep(0.05)                                            # Anything after it : discard.
                     self.buffer = b""
                     self._Receive()
                     self.lastReply = time.time()
                     return
-        raise ControlError("The Jupiter Ace does not answer : is the emulator running ?")
+        raise ControlError("Lua-8 does not answer : is the emulator running ?")
 
     #
     #       Send a command, return the reply after OK (or raise its error).
@@ -232,10 +232,11 @@ class Storage:
 #
 # *******************************************************************************************
 
-FRAME_RATE = 50                                                                 # Or 60, for typing's time
+FRAME_RATE = 60                                                                 # Or 60, for typing's time
 
-JOYSTICK = { "left":1,"right":2,"up":4,"down":8,"fire":16,"fire2":32 }
-REGISTERS = [ "AF","BC","DE","HL","IX","IY","SP","PC","AF'","BC'","DE'","HL'","I","R","IM","IFF" ]
+BUTTONS = { "left":1,"right":2,"up":4,"down":8,"o":16,"x":32 }
+STATES = [ "nothing is in","running","it has ended","stopped by an error" ]
+STEPS = { "go":0,"step":1,"over":2,"out":3 }
 
 #
 #       Keys, by name, as their USB codes. SHIFT, CTRL, ALT and WIN are bits of a byte.
@@ -266,7 +267,7 @@ def PressKeys(link,text,seconds):                                               
     link.Command("KEYS","0")
 
 #
-#       The text on the screen. Attributes, which set colours and so on, are spaces.
+#       Typing, for a cartridge that uses the keyboard.
 #
 def TypeText(link,text):
     text = text.replace("\\n","\n")
@@ -365,7 +366,7 @@ def Measure(link,seconds,speed,cores):
     print("{0} for {1:.1f} seconds".format("Flat out" if speed == 0 else "{0} times real speed".format(speed),us / 1e6))
     print("  Frames          : {0:.1f} a second ({1:.2f} times real speed), {2:.1f} of them drawn".format(
         frames * 1e6 / us,frames * b[6] / us,drawn * 1e6 / us))
-    print("  The CPU         : {0:.2f}MHz".format(cycles / us))
+    print("  Lua             : {0:.2f} million instructions a second".format(cycles / us))
     print("  The machine     : {0:.1f}% of core 0, and of the rest, control, USB and waiting".format(busy * 100 / us))
     print("  Memory free     : {0}K on the chip".format(b[5] // 1024))
     if cores:
@@ -399,7 +400,7 @@ def Profile(link,core1,lines):
         if not some: break
         where += some
     here = os.path.dirname(os.path.abspath(__file__))
-    elf = os.path.join(here,"..","ace","build","board","p4","firmware.elf")
+    elf = os.path.join(here,"..","lua8","build","board","p4","firmware.elf")
     tool = os.path.expanduser("~/.platformio/packages/toolchain-riscv32-esp/bin/riscv32-esp-elf-addr2line")
     different = sorted(set(where))
     out = subprocess.run([ tool,"-f","-e",elf ] + different,capture_output = True,text = True).stdout.split("\n")
@@ -437,7 +438,7 @@ def ReadNumber(text):
     return int(text,16)
 
 def Main():
-    parser = argparse.ArgumentParser(description = "Control the Jupiter Ace emulator, on the board or on the PC.",
+    parser = argparse.ArgumentParser(description = "Control Lua-8, on the board or on the PC.",
         formatter_class = argparse.RawDescriptionHelpFormatter,
         epilog = """commands:
   ls [dir]                      list the storage (SD card)
@@ -446,30 +447,29 @@ def Main():
   rm <file> ...                 delete files, or empty directories
   mv <old> <new>                rename a file
   mkdir <dir>                   make a directory
-  roms [local dir]              put the ROMs in /roms/ace (from build/roms/ace)
 
-  reset [ram]                   turn it off and on, perhaps with 3, 19, 35 or 51 K
-  start <file>                  reset, and start a tape or a snapshot that is on the storage
-  tape [name | -]               what tape is in, or change it (- takes it out)
+  start [file]                  what is in, or start a cartridge that is on the storage
+  reset                         start it again
+  buttons <player> <moves> ...  press buttons, one after another, for player 0 to 7 : up down left right o x.
+                                Those joined with + go together (left+o). =30 after them is how many frames
   sound                         what was played in the last 10ms
-  joy <0 | 1> <moves> ...       move a joystick : up down left right fire fire2, one after another. Those
-                                joined with + go together (left+fire)
   pause / resume                stop and start it
-  run <frames>                  run that many frames, then pause
+  run <frames>                  run that many frames (60 a second), then pause
   profile [core] [lines]        where the board's time goes, by function or line, over 2 seconds
-  turbo [n]                     the Z80's (0 or 1)
   speed [n]                     show or set the speed : 1-16 times, 0 flat out
   status                        paused or not, and the frame count
   network                       its state, and its address
 
-  regs [reg=value ...]          show the Z80's registers, or change them
-  peek <address> [count]        show memory, as the Z80 sees it
+  lua <text>                    what this Lua is, or do it : lua score ; lua lives=9
+  where                         the state of the cartridge : its line, and any error
+  break [line]                  stop at the next line, or whenever it gets to this one
+  unbreak <line>                not any more
+  step / over / out / go        go on : one line, over what it calls, until the function ends, or run
+  peek <address> [count]        show memory, as the cartridge sees it
   poke <address> <byte> ...     change memory
-  type <text>                   type it ; \\n is ENTER
+  type <text>                   type it, for a cartridge that uses the keyboard ; \\n is RETURN
   key <keys> ...                press keys, one after another. Those joined with + go
                                 together (ctrl+shift+a) ; scroll is the debugger's
-  load <local> [address] [go]   put a program from the PC in memory, where its first two bytes
-                                say (or as it is, at an address), and start it there
 
   shot [local]                  save the display, as a PNG file (default shot.png)
   bench [seconds]               run flat out for a time (default 10) : its speed
@@ -526,38 +526,46 @@ def Run(link,words,args):
     elif command == "mv":
         Need(words,2,2,"mv <old> <new>")
         storage.Rename(words[0],words[1])
-    elif command == "roms":
-        Need(words,0,1,"roms [local dir]")
-        source = words[0] if words else os.path.join(os.path.dirname(os.path.abspath(__file__)),"../../build/roms/ace")
-        if not os.path.isdir(source) or not os.listdir(source): raise ControlError("There are none in {0} : see documents/roms.md".format(source))
-        for name in ("/roms","/roms/ace"):
-            if (name.split("/")[-1],True) not in [ (n,d) for n,d,_ in storage.List(name.rsplit("/",1)[0] or "/") ]: storage.MakeDirectory(name)
-        for name in sorted(os.listdir(source)):
-            data = open(os.path.join(source,name),"rb").read()
-            storage.WriteAll("/roms/ace/" + name,data,Progress(name,len(data)))
-            print("/roms/ace/{0} : {1} bytes".format(name,len(data)))
     elif command == "mkdir":
         Need(words,1,1,"mkdir <dir>")
         storage.MakeDirectory(words[0])
     elif command == "reset":
-        if len(words) > 1 or (words and words[0] not in ("3","19","35","51")): raise ControlError("reset [3 | 19 | 35 | 51]")
-        link.Command("RESET",*[ "{0:X}".format(int(w) // 16) for w in words ])
-    elif command == "tape":
-        Need(words,0,1,"tape [name | -]")
-        at,turning,name = (link.Command("TAPE",*[ Name(w) for w in words ],timeout = 60) + " ").split(" ")[:3]
-        print("{0} at {1}%{2}".format(bytes.fromhex(name).decode("utf-8") or "nothing",int(at,16),", turning" if turning == "1" else ""))
+        Need(words,0,0,"reset")
+        link.Command("RESET")
     elif command == "start":
-        Need(words,1,1,"start <file>")
-        link.Command("START",Name(words[0]),timeout = 60)
-    elif command == "joy":
-        Need(words,2,99,"joy <0 | 1> <moves> ...")
+        Need(words,0,1,"start [file]")
+        if words: link.Command("START",Name(words[0]),timeout = 60)
+        else: print(bytes.fromhex(link.Command("START")).decode("utf-8") or "nothing")
+    elif command == "buttons":
+        Need(words,2,999,"buttons <player> <moves> ...")
         for move in words[1:]:
-            names = move.lower().split("+")
-            if words[0] not in ("0","1") or any(n not in JOYSTICK for n in names): raise ControlError("joy <0 | 1> <" + " ".join(JOYSTICK) + ">")
-            link.Command("JOYSTICK",words[0],"{0:X}".format(sum(JOYSTICK[n] for n in names)))
-            time.sleep(0.15)
-            link.Command("JOYSTICK",words[0],"0")
-            time.sleep(0.03)
+            names,_,frames = move.lower().partition("=")
+            names = names.split("+")
+            if any(n not in BUTTONS for n in names): raise ControlError("buttons <player> <" + " ".join(BUTTONS) + ">")
+            link.Command("BUTTONS",words[0],"{0:X}".format(sum(BUTTONS[n] for n in names)))
+            time.sleep(int(frames or 6) / FRAME_RATE)
+            link.Command("BUTTONS",words[0],"0")
+            time.sleep(0.07)
+    elif command == "lua":
+        Need(words,1,999,"lua <text>")
+        reply = link.Command("LUA",Hex(" ".join(words).encode("latin-1")))
+        text = bytes.fromhex(reply.lstrip("!")).decode("latin-1")
+        if reply.startswith("!"): raise ControlError(text)
+        print(text)
+    elif command == "where":
+        Need(words,0,0,"where")
+        state,stopped,line,name,message = (link.Command("WHERE") + "  ").split(" ")[:5]
+        name,message = [ bytes.fromhex(t).decode("latin-1") for t in (name,message) ]
+        print("{0} : line {1}, in {2}{3}".format("stopped" if state == "1" and stopped == "1" else STATES[int(state)],int(line,16),name," : " + message if message else ""))
+    elif command == "break":
+        Need(words,0,1,"break [line]")
+        link.Command("BREAK",*[ "{0:X}".format(int(w)) for w in words ],*([ "1" ] if words else []))
+    elif command == "unbreak":
+        Need(words,1,1,"unbreak <line>")
+        link.Command("BREAK","{0:X}".format(int(words[0])),"0")
+    elif command in STEPS:
+        Need(words,0,0,command)
+        link.Command("STEP",STEPS[command])
     elif command == "sound":
         Need(words,0,0,"sound")
         data = bytes.fromhex(link.Command("SOUND"))
@@ -581,9 +589,6 @@ def Run(link,words,args):
         Need(words,0,1,"speed [n]")
         n = int(link.Command("SPEED",*["{0:X}".format(int(w)) for w in words]),16)
         print("Flat out" if n == 0 else "{0} times real speed".format(n))
-    elif command == "turbo":
-        Need(words,0,1,"turbo [0|1]")
-        print("turbo" if link.Command("TURBO",*words) == "1" else "real")
     elif command == "network":
         Need(words,0,0,"network")
         state,address = (link.Command("NETWORK").split(" ",1) + [""])[:2]
@@ -591,14 +596,6 @@ def Run(link,words,args):
     elif command == "status":
         paused,left,frames = link.Command("STATUS").split()
         print("{0}, {1} frames run".format("Paused" if paused == "1" else "Running",int(frames,16)))
-    elif command == "regs":
-        for setting in words:
-            if "=" not in setting:
-                raise ControlError("usage : regs [reg=value ...]")
-            reg,value = setting.split("=",1)
-            link.Command("SETREG",reg.upper(),"{0:X}".format(Number(value)))
-        values = link.Command("REGS").split()
-        for at in (0,8): print("  ".join("{0}={1}".format(n,v) for n,v in list(zip(REGISTERS,values))[at:at + 8]))
     elif command == "peek":
         Need(words,1,2,"peek <address> [count]")
         address = Number(words[0])
@@ -614,20 +611,6 @@ def Run(link,words,args):
         for keys in words:
             PressKeys(link,keys,0.08)
             time.sleep(0.04)
-    elif command == "load":
-        go = len(words) > 1 and words[-1] == "go"
-        if go:
-            words.pop()
-        Need(words,1,2,"load <local> [address] [go]")
-        data = open(words[0],"rb").read()
-        if len(words) > 1:
-            address = Number(words[1])
-        else:
-            address,data = data[0] | (data[1] << 8),data[2:]
-        WriteMemory(link,address,data)
-        if go:
-            link.Command("SETREG","PC","{0:X}".format(address))
-        print("${0:04X}-${1:04X}".format(address,address + len(data) - 1))
     elif command == "shot":
         Need(words,0,1,"shot [local]")
         local = words[0] if words else "shot.png"

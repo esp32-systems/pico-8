@@ -32,7 +32,7 @@
 #define CHECK           (500)                                                       // Instructions between looks at the time
 #define MOST_LATE       (4)                                                         // Frames in one, at the most
 
-P8HOST p8Host = { NULL,NULL,NULL,NULL };
+P8HOST p8Host = {};
 P8CART p8Cart;
 char p8Parameter[256] = "";
 bool p8IsStepped = false;
@@ -58,6 +58,14 @@ static float load = 0;
 static int late = 1;                                                                // How many frames the last took
 static uint32_t instructions = 0,costAt = 0;
 static bool isDrawing = false;
+static lua_State *current = NULL;                                                   // The coroutine that is running, or the main one
+static bool isStopped = false,stopWanted = false;                                   // In the debugger
+static uint32_t stopCount = 0;
+static int stepKind = 0,stepDepth = 0;
+static lua_State *stepIn = NULL;
+static uint8_t breaks[8192];                                                        // A bit for each line
+static int breakCount = 0;
+static uint64_t everDone = 0;
 static uint8_t shown[128 * 128];
 
 static uint8_t buttons[8];
@@ -84,6 +92,7 @@ static void _Hand(bool toLua) {                                                 
     pthread_mutex_unlock(&lock);
 }
 
+static void _Quiet(void) { SNDPlay(-1,-1,0,0);SNDMusic(-1,0,0); }
 static uint32_t _Cycles(void) { return instructions * 2 + p8Cost; }
 
 static void _Present(void) {                                                        // Copy the screen, as the palette is now
@@ -128,12 +137,58 @@ static void _Frame(void) {                                                      
 }
 
 void RUNWait(lua_State *L) {
+    current = L;
     _Frame();
     if (isQuitting) luaL_error(L,"stopped");
 }
 
-static void _Look(lua_State *L,lua_Debug *) {                                       // Every few instructions
-    instructions += CHECK;
+// *******************************************************************************************
+//
+//      The debugger : it stops at a line. The other thread then looks at the Lua, as nothing runs meanwhile
+//
+// *******************************************************************************************
+
+static int _Depth(lua_State *L) { lua_Debug ar;int n = 0;while (lua_getstack(L,n,&ar)) n++; return n; }
+
+static void _Look(lua_State *L,lua_Debug *ar);
+static void _SetHook(lua_State *L) {
+    const bool lines = stopWanted || stepKind != 0 || breakCount != 0;
+    lua_sethook(L,_Look,LUA_MASKCOUNT | (lines ? LUA_MASKLINE : 0),CHECK);
+}
+
+static void _Line(lua_State *L,int line) {
+    bool stops = stopWanted || (line > 0 && line < (int)sizeof(breaks) * 8 && (breaks[line >> 3] >> (line & 7) & 1));
+    if (stepKind == P8_STEP) stops = true;
+    if (stepKind == P8_OVER && L == stepIn && _Depth(L) <= stepDepth) stops = true;
+    if (stepKind == P8_OUT && L == stepIn && _Depth(L) < stepDepth) stops = true;
+    if (!stops) return;
+    stopWanted = false;stepKind = 0;
+    current = L;isStopped = true;stopCount++;
+    while (isStopped && !isQuitting) _Hand(false);
+    isStopped = false;
+    if (isQuitting) luaL_error(L,"stopped");
+    _SetHook(L);
+}
+
+bool P8IsStopped(void) { return isStopped || (state == P8_FAILED && isAlive); }
+void P8Break(void) { if (state == P8_RUNNING && isAlive && !isStopped) { stopWanted = true;if (current != NULL) _SetHook(current); } }
+void P8Continue(int kind) {
+    if (!isStopped) return;
+    stepKind = kind;stepIn = current;stepDepth = _Depth(current);waiting = 0;isStopped = false;
+    _SetHook(current);
+}
+bool P8IsBreakpoint(int line) { return line > 0 && line < (int)sizeof(breaks) * 8 && (breaks[line >> 3] >> (line & 7) & 1); }
+void P8SetBreakpoint(int line,bool on) {
+    if (line <= 0 || line >= (int)sizeof(breaks) * 8 || P8IsBreakpoint(line) == on) return;
+    breaks[line >> 3] ^= 1 << (line & 7);breakCount += on ? 1 : -1;
+    if (current != NULL && isAlive) _SetHook(current);
+}
+lua_State *RUNCurrent(void) { return (isAlive && current != NULL) ? current : NULL; }
+void RUNHook(bool on) { if (current == NULL) return; if (on) _SetHook(current); else lua_sethook(current,NULL,0,0); }
+
+static void _Look(lua_State *L,lua_Debug *ar) {                                     // Every few instructions, and perhaps each line
+    if (ar->event == LUA_HOOKLINE) { _Line(L,ar->currentline);return; }
+    instructions += CHECK;everDone += CHECK;current = L;
     if (isQuitting) luaL_error(L,"stopped");
     if (!isDrawing && _Cycles() > (uint32_t)CYCLES / 60 * perFrame * MOST_LATE) {   // Its own loop, and it doesn't wait. Or a long start
         _Frame();
@@ -153,6 +208,20 @@ static void _Repeats(void) {                                                    
         if (!(buttons[p] >> b & 1)) heldFor[p][b] = 0; else if (heldFor[p][b] < 60000) heldFor[p][b]++;
     }
     updates++;
+}
+
+static int _Failed(lua_State *L) {                                                  // As it goes wrong, with everything as it was
+    if (isQuitting) return 1;
+    snprintf(message,sizeof(message),"%s",lua_tostring(L,1) ? lua_tostring(L,1) : "It failed");
+    MEMResetDrawing();
+    DRWRectangle(0,0,127,40,TO_FIX(0),true);
+    char text[300];
+    snprintf(text,sizeof(text),"\x06rwit stopped\n%s",message);
+    DRWPrint((const uint8_t *)text,strlen(text),true,1,1,TO_FIX(14));
+    _Present();
+    current = L;state = P8_FAILED;
+    while (!isQuitting) _Hand(false);                                               // The debugger can look, until something else is started
+    return 1;
 }
 
 static int _Main(lua_State *L) {
@@ -206,12 +275,15 @@ static void *_Thread(void *) {
     else {
         lua_setpico8memory(L,p8RAM);
         P8AddCommands(L);
-        lua_sethook(L,_Look,LUA_MASKCOUNT,CHECK);
-        lua_pushcfunction(L,_Main);
-        const int error = lua_pcall(L,0,0,0);
-        if (error && !isQuitting) { state = P8_FAILED;snprintf(message,sizeof(message),"%s",lua_tostring(L,-1) ? lua_tostring(L,-1) : "It failed"); }
+        current = L;
+        _SetHook(L);
+        lua_pushcfunction(L,_Failed);lua_pushcfunction(L,_Main);
+        const int error = lua_pcall(L,0,0,1);
+        if (state == P8_FAILED) {}
+        else if (error && !isQuitting) { state = P8_FAILED;snprintf(message,sizeof(message),"%s",lua_tostring(L,-1) ? lua_tostring(L,-1) : "It failed"); }
         else state = P8_STOPPED;
         if (asked == 0 || asked == ASK_STOP) _Present();
+        current = NULL;
         lua_close(L);
     }
     pthread_mutex_lock(&lock);
@@ -227,8 +299,6 @@ static void *_Thread(void *) {
 //
 // *******************************************************************************************
 
-static void _Quiet(void) { SNDPlay(-1,-1,0,0);SNDMusic(-1,0,0); }
-
 static void _Save(void) {
     uint8_t data[256];
     if (P8SavedChanged(data) && p8Host.saved != NULL) p8Host.saved(p8SavedID,data,true);
@@ -236,7 +306,7 @@ static void _Save(void) {
 
 void P8Stop(void) {
     if (isAlive) {
-        isQuitting = true;
+        isQuitting = true;isStopped = false;
         while (isAlive) _Hand(true);
         pthread_join(thread,NULL);
         _Save();
@@ -246,6 +316,7 @@ void P8Stop(void) {
 
 static bool _Begin(void) {
     P8Stop();
+    current = NULL;isStopped = false;stepKind = 0;everDone = 0;
     MEMReset();SNDReset();
     memcpy(p8RAM,p8Cart.data,P8_CART_SIZE);
     p8SavedID[0] = '\0';message[0] = '\0';asked = 0;
@@ -267,16 +338,17 @@ bool P8Initialise(void) { MEMReset();SNDReset();return true; }
 bool P8Start(P8CART *cart,const char *parameter) {
     P8Stop();
     P8FreeCart(&p8Cart);
+    memset(breaks,0,sizeof(breaks));breakCount = 0;stopWanted = false;
     p8Cart = *cart;memset(cart,0,sizeof(*cart));
     if (parameter != p8Parameter) snprintf(p8Parameter,sizeof(p8Parameter),"%s",(parameter != NULL) ? parameter : "");
     return _Begin();
 }
 
 void P8Tick(void) {
-    if (state != P8_RUNNING) return;
+    if (state != P8_RUNNING || isStopped) return;
     if (waiting > 0 && --waiting > 0) return;
     _Hand(true);
-    if (isAlive) { if (frames % 30 == 0) _Save(); return; }
+    if (isAlive) { if (state == P8_FAILED) _Quiet(); if (frames % 30 == 0) _Save(); return; }
     pthread_join(thread,NULL);
     _Save();_Quiet();
     isQuitting = false;
@@ -293,6 +365,9 @@ P8STATE P8GetState(void) { return state; }
 const char *P8GetMessage(void) { return message; }
 float P8GetLoad(void) { return (state == P8_RUNNING) ? (float)_Cycles() / (CYCLES / 60 * perFrame) : load; }
 int P8GetRate(void) { return 60 / perFrame / late; }
+uint32_t P8GetStops(void) { return stopCount; }
+void P8Restart(void) { if (p8Cart.code != NULL) _Begin(); }
+uint64_t P8GetInstructions(void) { return everDone; }
 uint32_t P8GetFrames(void) { return frames; }
 void P8GetPicture(uint8_t *to) { memcpy(to,shown,sizeof(shown)); }
 int32_t RUNTime(void) { return (int32_t)((int64_t)updates * 65536 * perFrame / 60); }
@@ -318,6 +393,7 @@ int RUNPressedAll(void) {
 void P8SetMouse(int x,int y,int b,int wheel) { mouseX = x;mouseY = y;mouseButtons = b;mouseWheel = wheel; }
 void RUNGetMouse(int *x,int *y,int *b,int *wheel) { *x = mouseX;*y = mouseY;*b = mouseButtons;*wheel = mouseWheel; }
 void P8TypeKey(uint8_t key) { if (keysIn - keysOut < 32) keys[keysIn++ & 31] = key; }
+int P8KeysWaiting(void) { return keysIn - keysOut; }
 bool RUNKeyWaits(void) { return (p8RAM[A_DEVKIT] & 1) && keysIn != keysOut; }
 int RUNGetKey(void) { return RUNKeyWaits() ? keys[keysOut++ & 31] : 0; }
 

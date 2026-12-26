@@ -10,17 +10,17 @@
 # *******************************************************************************************
 #
 #       Every part in LIBRARY_PARTS has an include directory (its interface) and a src
-#       directory, every .c, .s or .S file of which (at any depth) is built. An application
-#       requires the component ("REQUIRES components") and includes ace.h.
+#       directory, every .c, .cpp, .s or .S file of which (at any depth) is built. An application
+#       requires the component ("REQUIRES components") and includes lua8.h.
 #
 # *******************************************************************************************
 
-set(LIBRARY_PARTS common display usb keyboard hid sound storage roms network z80 ay8910 ace control)
+set(LIBRARY_PARTS common display usb keyboard hid sound storage network lua p8 control)
 
 set(LIBRARY_SOURCES "")
 set(LIBRARY_INCLUDES include)
 foreach(part ${LIBRARY_PARTS})
-    file(GLOB_RECURSE part_sources ${CMAKE_CURRENT_LIST_DIR}/${part}/src/*.c ${CMAKE_CURRENT_LIST_DIR}/${part}/src/*.[sS])
+    file(GLOB_RECURSE part_sources ${CMAKE_CURRENT_LIST_DIR}/${part}/src/*.c ${CMAKE_CURRENT_LIST_DIR}/${part}/src/*.cpp ${CMAKE_CURRENT_LIST_DIR}/${part}/src/*.[sS])
     list(APPEND LIBRARY_SOURCES ${part_sources})
     list(APPEND LIBRARY_INCLUDES ${part}/include)
 endforeach()
@@ -31,10 +31,10 @@ endforeach()
 #
 set(CPU_DEBUGGER "$ENV{CPU_DEBUGGER}")
 if (CPU_DEBUGGER STREQUAL "ON")
-    file(GLOB debugger_sources ${CMAKE_CURRENT_LIST_DIR}/z80/debugger/*.c)
+    file(GLOB debugger_sources ${CMAKE_CURRENT_LIST_DIR}/lua/debugger/*.c)
     list(APPEND LIBRARY_SOURCES ${debugger_sources})
 endif()
-list(APPEND LIBRARY_INCLUDES z80/debugger)
+list(APPEND LIBRARY_INCLUDES lua/debugger)
 
 #
 #       TinyUSB (the USB host : ESP-IDF's own cannot reach low speed devices through the
@@ -43,7 +43,7 @@ list(APPEND LIBRARY_INCLUDES z80/debugger)
 #
 set(TINYUSB_VERSION 32aa284d645c0ec6645e3f3f4d79d47fbe5e1e45)
 include(${CMAKE_CURRENT_LIST_DIR}/../environment/download.cmake)
-ace_download(TINYUSB_DIR tinyusb https://github.com/hathach/tinyusb.git ${TINYUSB_VERSION})
+lua8_download(TINYUSB_DIR tinyusb https://github.com/hathach/tinyusb.git ${TINYUSB_VERSION})
 set(TINYUSB_SRC ${TINYUSB_DIR}/src)
 list(APPEND LIBRARY_SOURCES
     ${TINYUSB_SRC}/tusb.c
@@ -80,3 +80,10 @@ add_dependencies(${COMPONENT_LIB} build_commit)
 target_include_directories(${COMPONENT_LIB} PRIVATE ${CMAKE_BINARY_DIR}/generated)
 
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wno-unused-variable -Wno-unused-function -Wno-char-subscripts)
+#
+#       Lua is C++, as its numbers are a class. ESP-IDF has no exceptions, so it uses longjmp for its errors.
+#
+file(GLOB lua_sources ${CMAKE_CURRENT_LIST_DIR}/lua/src/*.cpp)
+file(GLOB p8_sources ${CMAKE_CURRENT_LIST_DIR}/p8/src/*.cpp)
+set_source_files_properties(${lua_sources} ${p8_sources} PROPERTIES COMPILE_OPTIONS "-std=gnu++17;-O2;-w;-DLUA_USE_LONGJMP")
+target_include_directories(${COMPONENT_LIB} PRIVATE p8/src)

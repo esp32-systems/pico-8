@@ -1,0 +1,11 @@
+Options :
+  -start <path>    a cartridge on the storage (.p8 .p8.png .p8.rom)
+  -load <file>     the same, from the PC
+  -speed <n>       run at n times the speed, 1-16 ; 0 is flat out
+  -frames <n>      run for n frames (60 a second), then close
+  -screenshot <f>  save the display (a PPM file) when it closes
+  -dump <f>        save the 64K that a cartridge sees when it closes
+  -samples <f>     save the sound : 16 bit samples, one channel, 22050Hz
+  -type <text>     type this, for a cartridge that uses the keyboard : \n is RETURN
+
+Print Screen is the menu, and Scroll Lock the debugger. Ctrl-Escape restarts the cartridge.

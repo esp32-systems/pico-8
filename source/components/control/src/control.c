@@ -2,7 +2,7 @@
 // *******************************************************************************************
 //
 //      Name :      control.c
-//      Purpose :   Control of the Ace from the PC, over the serial link.
+//      Purpose :   Control of the machine from the PC, over the serial link.
 //      Date :      24th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
@@ -11,14 +11,14 @@
 //
 //      A program on the PC (source/scripts/control.py) sends commands over the serial
 //      link : on the board the USB-C port the log uses, in the runtime a TCP port (-control).
-//      They are done by CTLUpdate(), between the Ace's frames.
+//      They are done by CTLUpdate(), between frames.
 //
 //      A command is a line of text : a word, then its arguments, separated by spaces. Every
 //      number, and every name or data, is in hex (names and data as two digits a byte), so
 //      nothing needs quoting. The reply is a line : "OK", perhaps followed by a space and
 //      the answer, or "ERR" and a message.
 //
-//      HELLO                       Start : the log is turned off. OK ACECONTROL <version>
+//      HELLO                       Start : the log is turned off. OK LUA8CONTROL <version>
 //      BYE                         End : the log is turned on again (also after 10s silence).
 //      STATUS                      OK <paused> <frames left to run> <frame count>
 //      DIR <dir>                   OK <entries> : each <D or F>:<size>:<name>, comma separated
@@ -29,18 +29,18 @@
 //      DELETE <file>               Delete a file, or an empty directory
 //      RENAME <old> <new>
 //      MKDIR <dir>
-//      REGS                        OK <af> <bc> <de> <hl> <ix> <iy> <sp> <pc> <af'> <bc'> <de'> <hl'> <i> <r> <im> <iff1>
-//      SETREG <reg> <value>        AF BC DE HL IX IY SP PC A F B C D E H L I R
-//      PEEK <address> <n>          OK <data> : up to 4096 bytes, as the Z80 sees them now
+//      PEEK <address> <n>          OK <data> : up to 4096 bytes, as the cartridge sees them
 //      POKE <address> <data>
-//      RESET [<ram>]               OK <ram> : turn it off and on, perhaps with more or less memory (0 to 3 16Ks)
-//      TYPE <text>                 Type it
-//      JOYSTICK <n> <bits>         Hold a joystick, 0 or 1 : 1 left, 2 right, 4 up, 8 down, 10 and 20 buttons
-//      TAPE [<name>]               OK <at> <turning> <name> : what tape is in, or put one in, or - for none
-//      START [<name>]              Restart, and run the tape's first program, or this tape's or snapshot's
-//      PAUSE, RESUME               Stop and start the Ace
+//      LUA <text>                  OK <text> : what this Lua is, or an error. (Locals can be seen)
+//      BREAK [<line> <on>]         Stop at the next line ; or set (1) or take off (0) a breakpoint
+//      STEP <n>                    Go on : 0 run, 1 a line, 2 over what it calls, 3 until the function ends
+//      WHERE                       OK <state> <stopped> <line> <function> <message> : 0 none, 1 running, 2 ended, 3 an error
+//      RESET                       Start the cartridge again
+//      TYPE <text>                 Type it, for one that uses the keyboard
+//      BUTTONS <player> <bits>     Hold them : 1 left, 2 right, 4 up, 8 down, 10 O, 20 X
+//      START [<name>]              OK <name> : what is in, or start one that is on the storage
+//      PAUSE, RESUME               Stop and start it
 //      RUN <frames>                Run that many frames, then pause
-//      TURBO [<n>]                 OK <n> : the Z80's, 0 or 1
 //      SPEED [n]                   OK <n> : times real speed, 0 flat out
 //      KEYS <modifiers> [codes]    Hold these USB keys (hex pairs, 6 at most), until the next KEYS
 //      NETWORK [<in>]              OK <state> <address> : 0 off, 1 broken, 2 no cable, 3 no address,
@@ -60,7 +60,10 @@
 #include "control_module.h"
 #include "hid_module.h"
 #include "hid_module_local.h"
-#include "ace_module.h"
+#include "p8_module.h"
+#ifdef CPU_DEBUGGER
+#include "lua_debugger.h"
+#endif
 #include "network_module.h"
 #include "keyboard_module.h"
 #include "sound_module.h"
@@ -79,6 +82,9 @@ static int commandLength = 0;
 static char *reply;                                                                 // The line going out
 static uint8_t *data;                                                               // (These are malloced : in PSRAM on the board.)
 static bool connected = false;
+static void (*holdButtons)(int player,uint8_t bits);                                // The application's
+static void (*typeText)(const char *text);
+void CTLSetInput(void (*hold)(int player,uint8_t bits),void (*type)(const char *text)) { holdButtons = hold;typeText = type; }
 static uint32_t lastCommand;
 
 // *******************************************************************************************
@@ -265,36 +271,10 @@ static void _Rename(void) {
 //
 // *******************************************************************************************
 
-static void _Registers(void) {
-    _Reply("OK");
-    const uint16_t pairs[] = { z80.af.w,z80.bc.w,z80.de.w,z80.hl.w,z80.ix.w,z80.iy.w,z80.sp.w,z80.pc,
-                               z80.af_.w,z80.bc_.w,z80.de_.w,z80.hl_.w };
-    for (int i = 0;i < 12;i++) _AddText(" %04X",pairs[i]);
-    _AddText(" %02X",z80.i);_AddText(" %02X",(z80.r & 0x7F) | (z80.r7 & 0x80));
-    _AddText(" %X",z80.im);_AddText(" %X",z80.iff1);
-}
-
-static void _SetRegister(void) {
-    uint32_t value;
-    if (argumentCount < 3 || !_Number(2,&value)) { _Error("arguments",0);return; }
-    char *r = arguments[1];
-    for (char *p = r;*p != '\0';p++) *p = toupper(*p);
-    static const char *names16[] = { "AF","BC","DE","HL","IX","IY","SP" };
-    Z80PAIR *pairs16[] = { &z80.af,&z80.bc,&z80.de,&z80.hl,&z80.ix,&z80.iy,&z80.sp };
-    static const char *names8[] = { "A","F","B","C","D","E","H","L" };
-    uint8_t *regs8[] = { &z80.af.b.h,&z80.af.b.l,&z80.bc.b.h,&z80.bc.b.l,&z80.de.b.h,&z80.de.b.l,&z80.hl.b.h,&z80.hl.b.l };
-    for (int i = 0;i < 7;i++) if (strcmp(r,names16[i]) == 0) { pairs16[i]->w = value & 0xFFFF;_Reply("OK");return; }
-    for (int i = 0;i < 8;i++) if (strcmp(r,names8[i]) == 0) { *regs8[i] = value & 0xFF;_Reply("OK");return; }
-    if (strcmp(r,"PC") == 0) { z80.pc = value & 0xFFFF;_Reply("OK");return; }
-    if (strcmp(r,"I") == 0) { z80.i = value & 0xFF;_Reply("OK");return; }
-    if (strcmp(r,"R") == 0) { z80.r = value & 0x7F;z80.r7 = value & 0x80;_Reply("OK");return; }
-    _Error("register",0);
-}
-
 static void _Peek(void) {
     uint32_t address,count;
     if (!_Number(1,&address) || !_Number(2,&count) || count > MAX_DATA) { _Error("arguments",0);return; }
-    for (uint32_t i = 0;i < count;i++) data[i] = MCHPeek(address + i);
+    for (uint32_t i = 0;i < count;i++) data[i] = P8Peek(address + i);
     _Reply("OK ");
     _AddHex(data,count);
 }
@@ -303,7 +283,7 @@ static void _Poke(void) {
     uint32_t address;
     int count = _Bytes(2,data,MAX_DATA);
     if (!_Number(1,&address) || count < 0) { _Error("arguments",0);return; }
-    for (int i = 0;i < count;i++) MCHPoke(address + i,data[i]);
+    for (int i = 0;i < count;i++) P8Poke(address + i,data[i]);
     _Reply("OK");
 }
 
@@ -349,18 +329,11 @@ static void _Network(void) {
     _Reply("OK");_AddText(" %X ",NETGetState());strcat(reply,NETGetAddress());
 }
 
-static void _Joystick(void) {
+static void _Buttons(void) {
     uint32_t n,bits;
-    if (!_Number(1,&n) || !_Number(2,&bits) || n > 1 || bits > 0x3F) { _Error("arguments",0);return; }
-    KEYHoldJoystick(n,bits);
+    if (!_Number(1,&n) || !_Number(2,&bits) || n > 7 || bits > 0x3F) { _Error("arguments",0);return; }
+    holdButtons(n,bits);
     _Reply("OK");
-}
-
-static void _Tape(void) {
-    char name[FS_MAXFILENAMESIZE+1];
-    if (argumentCount > 1 && (!_Name(1,name) || !TAPInsert((strcmp(name,"-") == 0) ? "" : name))) { _Error("open",0);return; }
-    _Reply("OK");_AddText(" %X",TAPPosition());_AddText(" %X ",TAPIsTurning());
-    _AddHex((const uint8_t *)TAPWhere(),strlen(TAPWhere()));
 }
 
 static bool startWanted = false;
@@ -368,23 +341,49 @@ static char startName[FS_MAXFILENAMESIZE+1];
 const char *CTLStartWanted(void) { const bool was = startWanted;startWanted = false;return was ? startName : NULL; }
 
 static void _Start(void) {
-    startName[0] = '\0';
-    if (argumentCount > 1 && !_Name(1,startName)) { _Error("name",0);return; }
+    if (argumentCount == 1) { _Reply("OK ");_AddHex((const uint8_t *)FILWhere(),strlen(FILWhere()));return; }
+    if (!_Name(1,startName)) { _Error("name",0);return; }
     startWanted = true;_Reply("OK");
 }
 
-static void _Type(void) {
-    int count = _Bytes(1,data,MAX_DATA - 1);
-    if (count < 0) { _Error("arguments",0);return; }
+static bool _Text(int n) {
+    const int count = _Bytes(n,data,MAX_DATA - 1);
+    if (count < 0) { _Error("arguments",0);return false; }
     data[count] = '\0';
-    KEYType((char *)data);
+    return true;
+}
+
+static void _Type(void) { if (_Text(1)) { typeText((char *)data);_Reply("OK"); } }
+
+static void _Lua(void) {
+    static char result[1024];
+    if (!_Text(1)) return;
+    const bool ok = P8Evaluate((char *)data,result,sizeof(result));
+    _Reply(ok ? "OK " : "OK !");_AddHex((const uint8_t *)result,strlen(result));
+}
+
+static void _Break(void) {
+    uint32_t line,on;
+    if (argumentCount == 1) P8Break();
+    else if (_Number(1,&line) && _Number(2,&on)) P8SetBreakpoint(line,on != 0);
+    else { _Error("arguments",0);return; }
     _Reply("OK");
 }
 
-static void _Turbo(void) {
-    uint32_t n;
-    if (_Number(1,&n)) MCHSetTurbo(n != 0);
-    _Reply("OK");_AddText(" %X",MCHGetTurbo());
+static void _Step(void) {
+    uint32_t kind;
+    if (!_Number(1,&kind) || kind > P8_OUT) { _Error("arguments",0);return; }
+    if (!P8IsStopped()) { _Error("it isn't stopped",0);return; }
+    DBGGo(kind);
+    _Reply("OK");
+}
+
+static void _Where(void) {
+    char name[64];
+    const int line = P8GetLevel(0,name,sizeof(name));
+    _Reply("OK");_AddText(" %X",P8GetState());_AddText(" %X",P8IsStopped());_AddText(" %X ",line);
+    _AddHex((const uint8_t *)name,strlen(name));strcat(reply," ");
+    _AddHex((const uint8_t *)P8GetMessage(),strlen(P8GetMessage()));
 }
 
 static void _Speed(void) {
@@ -400,21 +399,15 @@ static void _Run(void) {
     uint32_t frames;
     if (!_Number(1,&frames)) { _Error("arguments",0);return; }
     MCHRunFrames(frames);
-    MCHDrawNextFrame();                                                            // (So a picture is of now.)
     _Reply("OK");
 }
 
-static void _Reset(void) {
-    uint32_t banks;
-    if (_Number(1,&banks)) MCHSetRAM(banks);
-    MCHReset();
-    _Reply("OK");_AddText(" %d",MCHGetRAM());
-}
+static void _Reset(void) { P8Restart();_Reply("OK"); }
 
 static void _Statistics(void) {
     const MCHSTATISTICS *s = MCHGetStatistics();
     snprintf(reply,LINE_SIZE,"OK %llX %llX %llX %X %X %X %X",(unsigned long long)COMClockMicroseconds(),
-             (unsigned long long)s->cycles,(unsigned long long)s->busy,(unsigned)s->frames,(unsigned)s->drawn,
+             (unsigned long long)P8GetInstructions(),(unsigned long long)s->busy,(unsigned)s->frames,(unsigned)s->drawn,
              (unsigned)COMGetFreeSystemMemory(),MCH_FRAME_US);
 }
 
@@ -464,15 +457,6 @@ static void _Line(void) {
 //
 // *******************************************************************************************
 
-static bool waiting = false;                                                        // For the ROMs : there is no machine
-void CTLSetWaiting(bool on) { waiting = on; }
-
-static bool _IsForFiles(const char *word) {
-    static const char *words[] = { "HELLO","BYE","DIR","READ","WRITE","ZERO","CREATE","DELETE","MKDIR","RENAME","LINE" };
-    for (unsigned i = 0;i < sizeof(words) / sizeof(words[0]);i++) if (strcmp(word,words[i]) == 0) return true;
-    return false;
-}
-
 static void _Execute(void) {
     argumentCount = 0;                                                              // Split into words.
     char *p = command;
@@ -488,11 +472,9 @@ static void _Execute(void) {
     for (char *q = word;*q != '\0';q++) *q = toupper(*q);
     if (strcmp(word,"HELLO") == 0) {
         connected = true;COMSetLogging(false);
-        snprintf(reply,LINE_SIZE,"OK ACECONTROL %d",VERSION);
+        snprintf(reply,LINE_SIZE,"OK LUA8CONTROL %d",VERSION);
     } else if (!connected) {                                                        // Anything else first : ignored.
         return;
-    } else if (waiting && strcmp(word,"STATUS") == 0) { _Reply("OK 1 0 0");         // Paused
-    } else if (waiting && !_IsForFiles(word)) { _Error("it is waiting for its ROMs",0);
     } else if (strcmp(word,"BYE") == 0) { _Reply("OK"); }
     else if (strcmp(word,"STATUS") == 0) { _Reply("OK");_AddText(" %d",MCHIsPaused());_AddText(" %X",MCHFramesLeft());_AddText(" %X",MCHGetStatistics()->frames); }
     else if (strcmp(word,"DIR") == 0) _Dir();
@@ -503,21 +485,21 @@ static void _Execute(void) {
     else if (strcmp(word,"DELETE") == 0) _NameCommand(_DeleteAny,"delete");
     else if (strcmp(word,"MKDIR") == 0) _NameCommand(FSCreateDirectory,"mkdir");
     else if (strcmp(word,"RENAME") == 0) _Rename();
-    else if (strcmp(word,"REGS") == 0) _Registers();
-    else if (strcmp(word,"SETREG") == 0) _SetRegister();
     else if (strcmp(word,"PEEK") == 0) _Peek();
     else if (strcmp(word,"POKE") == 0) _Poke();
     else if (strcmp(word,"SOUND") == 0) _Sound();
     else if (strcmp(word,"TYPE") == 0) _Type();
-    else if (strcmp(word,"JOYSTICK") == 0) _Joystick();
-    else if (strcmp(word,"TAPE") == 0) _Tape();
+    else if (strcmp(word,"BUTTONS") == 0) _Buttons();
+    else if (strcmp(word,"LUA") == 0) _Lua();
+    else if (strcmp(word,"BREAK") == 0) _Break();
+    else if (strcmp(word,"STEP") == 0) _Step();
+    else if (strcmp(word,"WHERE") == 0) _Where();
     else if (strcmp(word,"START") == 0) _Start();
     else if (strcmp(word,"RESET") == 0) _Reset();
-    else if (strcmp(word,"PAUSE") == 0) { MCHPause(true);MCHDrawNextFrame();_Reply("OK"); }
+    else if (strcmp(word,"PAUSE") == 0) { MCHPause(true);_Reply("OK"); }
     else if (strcmp(word,"RESUME") == 0) { MCHPause(false);_Reply("OK"); }
     else if (strcmp(word,"RUN") == 0) _Run();
     else if (strcmp(word,"SPEED") == 0) _Speed();
-    else if (strcmp(word,"TURBO") == 0) _Turbo();
     else if (strcmp(word,"REPORT") == 0) _Report();
     else if (strcmp(word,"NETWORK") == 0) _Network();
     else if (strcmp(word,"KEYS") == 0) _Keys();

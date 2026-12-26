@@ -9,7 +9,7 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      The file is ace.cfg : a line for each, its name and value. A line that isn't known, or a value that
+//      The file is lua8.cfg : a line for each, its name and value. A line that isn't known, or a value that
 //      can't be, is ignored. It is written when the menu closes, if something was changed. The command
 //      line's options are used after it is read. (From the BBC emulator's settings.c.)
 //
@@ -19,17 +19,17 @@
 #include <string.h>
 #include "menu.h"
 #include "input.h"
-#include "ace_module.h"
+#include "p8_module.h"
 #include "sound_module.h"
 #include "display_module.h"
 #include "storage_module.h"
 
 #ifdef RUNTIME
 #define DIRECTORY       "/"
-#define FILE_NAME       "/ace.cfg"
+#define FILE_NAME       "/lua8.cfg"
 #else
-#define DIRECTORY       "/ace"
-#define FILE_NAME       "/ace/ace.cfg"                                                  // The rest of the card is for other things.
+#define DIRECTORY       "/lua8"
+#define FILE_NAME       "/lua8/lua8.cfg"                                                  // The rest of the card is for other things.
 #endif
 #define FILE_SIZE       (2048)                                                      // The most that is read
 #define USUAL_VOLUME    (70)
@@ -39,8 +39,11 @@ static int volume = USUAL_VOLUME;
 int SETGetVolume(void) { return volume; }
 void SETSetVolume(int percent) { volume = percent;SNDSetVolume(percent); }
 
-static int _GetTurbo(void) { return MCHGetTurbo(); }
-static void _SetTurbo(int n) { MCHSetTurbo(n != 0); }
+static int starts = 1;                                                              // The last cartridge starts with it
+static char lastCart[FS_MAXFILENAMESIZE+1] = "";
+int SETGetStarts(void) { return starts; }
+void SETSetStarts(int on) { starts = on; }
+void SETStartLast(void) { if (starts && lastCart[0] != '\0' && !FILStart(lastCart,"")) LOG("There is no %s",lastCart); }
 
 static const struct {
     const char *name;
@@ -48,12 +51,8 @@ static const struct {
     int (*get)(void);
     void (*set)(int value);
 } settings[] = {
-    { "ram",0,3,MCHGetRAM,MCHSetRAM },                                              // In 16Ks
-    { "colour",0,1,MCHGetColour,MCHSetColour },
-    { "psg",0,1,MCHGetPSG,MCHSetPSG },
-    { "turbo",0,1,_GetTurbo,_SetTurbo },
-    { "fasttape",0,1,TAPGetFast,TAPSetFast },
-    { "gamepad",0,KEY_LAYOUTS - 1,KEYGetPad,KEYSetPad },
+    { "starts",0,1,SETGetStarts,SETSetStarts },
+    { "swapped",0,1,INPGetSwapped,INPSetSwapped },
     { "volume",0,100,SETGetVolume,SETSetVolume }
 };
 
@@ -74,7 +73,7 @@ void SETLoad(void) {
         if (value == NULL) continue;
         *value++ = '\0';
         const int number = atoi(value);
-        if (strcmp(line,"tape") == 0 && !TAPInsert(value)) LOG("There is no %s",value);
+        if (strcmp(line,"cartridge") == 0) snprintf(lastCart,sizeof(lastCart),"%s",value);
         for (int i = 0;i < SETTINGS;i++)
             if (strcmp(line,settings[i].name) == 0 && number >= settings[i].low && number <= settings[i].high) settings[i].set(number);
     }
@@ -89,7 +88,8 @@ bool SETSave(void) {
     char data[FILE_SIZE];
     int size = 0;
     for (int i = 0;i < SETTINGS;i++) size += snprintf(data + size,sizeof(data) - size,"%s %d\n",settings[i].name,settings[i].get());
-    if (TAPWhere()[0] != '\0') size += snprintf(data + size,sizeof(data) - size,"tape %s\n",TAPWhere());
+    if (FILWhere()[0] != '\0') snprintf(lastCart,sizeof(lastCart),"%s",FILWhere());
+    if (lastCart[0] != '\0') size += snprintf(data + size,sizeof(data) - size,"cartridge %s\n",lastCart);
     if (size >= (int)sizeof(data)) return false;
     if (STGIsAvailable()) FSCreateDirectory(DIRECTORY);                             // A new card hasn't got it.
     int32_t h = STGIsAvailable() ? FSOpenMode(FILE_NAME,FSMODE_WRITE | FSMODE_CREATE) : -1;

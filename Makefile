@@ -16,7 +16,7 @@
 #
 # *******************************************************************************************
 
-APPS := $(patsubst %/Makefile,%,$(wildcard source/ace/Makefile) $(wildcard source/tests/*/Makefile))
+APPS := $(patsubst %/Makefile,%,$(wildcard source/lua8/Makefile) $(wildcard source/tests/*/Makefile))
 
 .PHONY: build compile clean list emulators
 
