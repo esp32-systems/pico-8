@@ -47,4 +47,4 @@ The SD card isn't touched. Anything in the flash's `nvs` part is cleared, but no
 
 ## The Windows version, here
 
-`make windows`, in `source/lua8`, makes `build/windows/lua8.exe`. It needs `gcc-mingw-w64-x86-64`. Wine runs it.
+`make windows`, in `source/lua8`, makes `build/windows/lua8.exe`. It needs `g++-mingw-w64-x86-64`. Wine runs it.

@@ -75,7 +75,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Tools
-        run: sudo apt-get update -q && sudo apt-get install -qy gcc-mingw-w64-x86-64
+        run: sudo apt-get update -q && sudo apt-get install -qy g++-mingw-w64-x86-64
       - name: Build
         run: |
           make -C source/lua8 windows
