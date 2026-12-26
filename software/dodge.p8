@@ -1,0 +1,126 @@
+pico-8 cartridge // http://www.pico-8.com
+version 41
+__lua__
+-- dodge : by paul robson and claude.ai. mit licence
+-- collect the coins, and keep away from the rocks. o starts, and gives a burst of speed
+
+function _init()
+ cartdata("lua8_dodge")
+ best=dget(0)
+ state="title"
+ stars={}
+ for i=1,40 do add(stars,{x=rnd(128),y=rnd(128),z=0.2+rnd(1)}) end
+ music(0)
+end
+
+function begin()
+ ship={x=64,y=100,fuel=60}
+ rocks={} bits={} coin=nil
+ score=0 lives=3 safe=60 age=0
+ state="game"
+ music(-1) sfx(3)
+end
+
+function burst(x,y,n,c)
+ for i=1,n do
+  local a,s=rnd(1),0.5+rnd(1.5)
+  add(bits,{x=x,y=y,dx=cos(a)*s,dy=sin(a)*s,t=10+rnd(20),c=c})
+ end
+end
+
+function new_rock()
+ add(rocks,{x=rnd(128),y=-8,dx=rnd(1)-0.5,dy=0.5+rnd(0.5)+score/60,r=3+rnd(4),a=rnd(1)})
+end
+
+function hit(a,b,r) return abs(a.x-b.x)<r and abs(a.y-b.y)<r end
+
+function _update60()
+ for s in all(stars) do
+  s.y+=s.z
+  if (s.y>127) s.y=0 s.x=rnd(128)
+ end
+ if state!="game" then
+  if (btnp(4)) begin()
+  return
+ end
+ age+=1
+ local speed=1
+ if btn(4) and ship.fuel>0 then speed=2 ship.fuel-=1
+ elseif not btn(4) then ship.fuel=min(60,ship.fuel+0.5) end
+ if (btn(0)) ship.x-=speed
+ if (btn(1)) ship.x+=speed
+ if (btn(2)) ship.y-=speed
+ if (btn(3)) ship.y+=speed
+ ship.x=mid(4,ship.x,123) ship.y=mid(12,ship.y,123)
+ if (age%max(12,50-score)==0) new_rock()
+ if (not coin) coin={x=10+rnd(108),y=20+rnd(98)}
+ if hit(ship,coin,7) then
+  score+=1 sfx(0) burst(coin.x,coin.y,8,10) coin=nil
+ end
+ if (safe>0) safe-=1
+ for r in all(rocks) do
+  r.x+=r.dx r.y+=r.dy r.a+=0.005
+  if r.y>136 then del(rocks,r)
+  elseif safe==0 and hit(ship,r,r.r+2) then
+   lives-=1 safe=90 sfx(1) burst(ship.x,ship.y,30,8)
+   if lives==0 then
+    state="over" sfx(2)
+    if (score>best) best=score dset(0,best)
+   end
+  end
+ end
+ for b in all(bits) do
+  b.x+=b.dx b.y+=b.dy b.t-=1
+  if (b.t<0) del(bits,b)
+ end
+end
+
+function middle(text,y,c) print(text,64-#text*2,y,c) end
+
+function _draw()
+ cls(0)
+ for s in all(stars) do pset(s.x,s.y,s.z>0.8 and 6 or 5) end
+ if state=="title" then
+  print("\^w\^tdodge",44,36,12)
+  middle("arrow keys move",64,7)
+  middle("collect the coins",72,10)
+  if (t()%1<0.6) middle("press o to start",90,11)
+  middle("best "..best,110,6)
+  return
+ end
+ if (coin) circfill(coin.x,coin.y,3+sin(t()),9) circfill(coin.x,coin.y,2,10)
+ for r in all(rocks) do
+  circfill(r.x,r.y,r.r,4)
+  circ(r.x,r.y,r.r,5)
+  circfill(r.x+cos(r.a)*r.r/2,r.y+sin(r.a)*r.r/2,1,2)
+ end
+ for b in all(bits) do pset(b.x,b.y,b.c) end
+ if lives>0 and safe%8<4 then spr(1,ship.x-4,ship.y-4) end
+ print("score "..score,2,2,7)
+ for i=1,lives do spr(1,128-i*9,0) end
+ rectfill(50,3,50+ship.fuel/2,5,ship.fuel>15 and 11 or 8)
+ if state=="over" then
+  rectfill(24,50,103,78,1) rect(24,50,103,78,13)
+  middle("game over",56,8)
+  middle("o to try again",68,7)
+ end
+end
+__gfx__
+00000000000770000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+00000000000770000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+0000000000cccc000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+0000000000cccc000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+000000000cccccc00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+00000000cc6cc6cc0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+00000000c008800c0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+00000000000990000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+__sfx__
+0004000030060370603c0550000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+000600001867314673106630c65500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+000c000024350213501e3501b35018355000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+0006000024050280502b0503005500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+000e0000181401814518140181451f1401f1451f1401f145151401514515140151451c1401c1451c1401c1451114011145111401114518140181451814018145131401314513140131451a1401a1451a1401a145
+000e0000305300050034530375303c5303753034530005002d53000500305303453039530345303053000500295302d53030530355303953035530305302d5302b5302f53032530375303b53037530325302f530
+__music__
+01 04454444
+02 04054444

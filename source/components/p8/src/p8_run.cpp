@@ -26,6 +26,7 @@
 #ifndef RUNTIME
 #include "esp_pthread.h"
 #include "esp_heap_caps.h"
+#include "esp_memory_utils.h"
 #endif
 
 #define CYCLES          (8000000)
@@ -272,11 +273,16 @@ static int _Main(lua_State *L) {
 //
 //      Lua's memory. It asks for very many small pieces, and says how large each was when it is done with it, so they
 //      are kept in a list for each size and used again. The board's own way took a fifth of a busy cartridge's time.
-//      The first ones are in the chip's memory, which is quicker. All of it is given back when the cartridge ends.
+//      All of it is given back when the cartridge ends.
+//
+//      The first of it is in the chip's memory. Most of all that has to have Lua's own stack, which is written to all
+//      the time : writing to PSRAM is very slow, even with the cache (a C stack there made it 12 times slower).
 //
 #define SMALL           (256)                                                       // Larger pieces are the system's
 #define BLOCK           (32 * 1024)
-#define FAST            (48 * 1024)                                                 // How much of the chip's is used
+#define FAST            (72 * 1024)                                                 // How much of the chip's is used
+
+#define MOST_FAST       (24 * 1024)                                                 // The largest piece that can be
 
 typedef struct block { struct block *next; } BLOCKS;
 static BLOCKS *blocks;
@@ -284,10 +290,16 @@ static void *spare[SMALL / 16 + 1];
 static uint8_t *blockAt,*blockEnd;
 static int fastLeft;
 
-static void *_System(void *p,size_t size) {
+static void *_System(void *p,size_t was,size_t size) {                              // One of the larger pieces
     #ifdef RUNTIME
     return realloc(p,size);
     #else
+    const bool isFast = p != NULL && esp_ptr_internal(p);
+    if (isFast) fastLeft += was;
+    if ((p == NULL || isFast) && (int)size <= fastLeft && size <= MOST_FAST) {
+        void *is = heap_caps_realloc(p,size,MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        if (is != NULL) { fastLeft -= size;return is; }
+    }
     return heap_caps_realloc(p,size,MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     #endif
 }
@@ -302,7 +314,7 @@ static void *_Piece(int each) {                                                 
         if (fastLeft >= BLOCK / 2) { b = (BLOCKS *)heap_caps_malloc(BLOCK / 2,MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);fastLeft = (b == NULL) ? 0 : fastLeft - BLOCK / 2; }
         if (b != NULL) blockEnd = (uint8_t *)b + BLOCK / 2;
         #endif
-        if (b == NULL) { b = (BLOCKS *)_System(NULL,BLOCK);if (b == NULL) return NULL; blockEnd = (uint8_t *)b + BLOCK; }
+        if (b == NULL) { b = (BLOCKS *)_System(NULL,0,BLOCK);if (b == NULL) return NULL; blockEnd = (uint8_t *)b + BLOCK; }
         b->next = blocks;blocks = b;
         blockAt = (uint8_t *)b + 16;
     }
@@ -320,15 +332,20 @@ static void *_Allocate(void *,void *p,size_t was,size_t size) {
     const int from = (p != NULL && was <= SMALL) ? (was + 15) / 16 : 0,to = (size <= SMALL) ? (size + 15) / 16 : 0;
     if (p == NULL && size == 0) return NULL;
     if (from != 0 && from == to) return p;
-    if (from == 0 && to == 0 && size != 0) return _System(p,size);                  // Large, before and after
+    if (from == 0 && to == 0 && size != 0) return _System(p,was,size);                  // Large, before and after
     void *is = NULL;
     if (size != 0) {
-        is = to ? _Piece(to) : _System(NULL,size);
+        is = to ? _Piece(to) : _System(NULL,0,size);
         if (is == NULL) return NULL;
         if (p != NULL) memcpy(is,p,was < size ? was : size);
     }
     if (from) { *(void **)p = spare[from];spare[from] = p; }
-    else free(p);
+    else if (p != NULL) {
+        #ifndef RUNTIME
+        if (esp_ptr_internal(p)) fastLeft += was;
+        #endif
+        free(p);
+    }
     return is;
 }
 
