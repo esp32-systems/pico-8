@@ -86,5 +86,5 @@ target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wno-unused-variable -Wno-
 file(GLOB lua_sources ${CMAKE_CURRENT_LIST_DIR}/lua/src/*.cpp)
 file(GLOB p8_sources ${CMAKE_CURRENT_LIST_DIR}/p8/src/*.cpp)
 set_source_files_properties(${lua_sources} ${p8_sources} PROPERTIES COMPILE_OPTIONS "-std=gnu++17;-O2;-w;-DLUA_USE_LONGJMP")
-set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/lua/src/lvm.cpp PROPERTIES COMPILE_OPTIONS "-std=gnu++17;-O3;-fno-gcse;-w;-DLUA_USE_LONGJMP")
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/lua/src/lvm.cpp PROPERTIES COMPILE_OPTIONS "-std=gnu++17;-O3;-fno-gcse;-fno-crossjumping;-w;-DLUA_USE_LONGJMP")
 target_include_directories(${COMPONENT_LIB} PRIVATE p8/src)

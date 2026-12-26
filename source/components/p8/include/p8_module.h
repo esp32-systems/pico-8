@@ -34,6 +34,7 @@ typedef struct {
 } P8CART;
 
 bool P8LoadCart(P8CART *cart,const uint8_t *file,size_t size);                      // .p8, .p8.png or .p8.rom, by what is in it
+void P8KeepTime(bool on);                                                           // On the board : draw less if it is too slow for a cartridge
 P8CART *P8NewCart(void);                                                             // An empty one, or NULL. It is too big for the stack
 void P8DeleteCart(P8CART *cart);
 void P8FreeCart(P8CART *cart);

@@ -10,5 +10,5 @@ A machine that runs PICO-8's cartridges, for the Olimex ESP32-P4-PC, Linux and W
 - [x] The menu, files, settings and saving.
 - [x] The debugger, and `control.py`.
 - [x] Its tests, and the documents.
-- [ ] On the board, at full speed.
+- [x] On the board, at full speed.
 - [ ] Its name, its repository, and version 1.0.

@@ -60,9 +60,12 @@ int luaV_tostring (lua_State *L, StkId obj) {
 static void traceexec (lua_State *L) {
   CallInfo *ci = L->ci;
   lu_byte mask = L->hookmask;
-  int counthook = ((mask & LUA_MASKCOUNT) && L->hookcount == 0);
-  if (counthook)
-    resethookcount(L);  /* reset count */
+  /* lua8 : there is one test for each instruction, of hookcount. It is kept at 0 when each line is wanted, and then linecount
+     has the count. With no hook at all it is set so high that it hardly ever comes here */
+  if (!(mask & (LUA_MASKLINE | LUA_MASKCOUNT))) { L->hookcount = MAX_INT; return; }
+  int counthook = (mask & LUA_MASKCOUNT) != 0;
+  if (mask & LUA_MASKLINE) { L->hookcount = 0; counthook = counthook && --L->linecount <= 0; if (counthook) L->linecount = L->basehookcount; }
+  else resethookcount(L);  /* reset count */
   if (ci->callstatus & CIST_HOOKYIELD) {  /* called hook last time? */
     ci->callstatus &= ~CIST_HOOKYIELD;  /* erase mark */
     return;  /* do not call hook again (VM yielded, so it did not move) */
@@ -81,7 +84,7 @@ static void traceexec (lua_State *L) {
   L->oldpc = ci->u.l.savedpc;
   if (L->status == LUA_YIELD) {  /* did hook yield? */
     if (counthook)
-      L->hookcount = 1;  /* undo decrement to zero */
+      L->hookcount = L->linecount = 1;  /* undo decrement to zero */
     ci->u.l.savedpc--;  /* undo increment (resume will increment it again) */
     ci->callstatus |= CIST_HOOKYIELD;  /* mark that it yielded */
     ci->func = L->top - 1;  /* protect stack below results */
@@ -135,12 +138,12 @@ static inline __attribute__((always_inline)) TValue *l8_quick (const TValue *t, 
 
 #define l8_get(t,key,to) \
   { const TValue *l8_t = (t); TValue *l8_k = (key); const TValue *l8_v = l8_quick(l8_t, l8_k); \
-    if (l8_v != NULL) { setobj2s(L, to, l8_v); } \
+    if (__builtin_expect(l8_v != NULL, 1)) { setobj2s(L, to, l8_v); } \
     else { Protect(luaV_gettable(L, l8_t, l8_k, to)); } }
 
 #define l8_set(t,key,value) \
   { const TValue *l8_t = (t); TValue *l8_k = (key); TValue *l8_v = l8_quick(l8_t, l8_k); StkId l8_n = (value); \
-    if (l8_v != NULL) { setobj2t(L, l8_v, l8_n); invalidateTMcache(hvalue(l8_t)); luaC_barrierback(L, gcvalue(l8_t), l8_n); } \
+    if (__builtin_expect(l8_v != NULL, 1)) { setobj2t(L, l8_v, l8_n); invalidateTMcache(hvalue(l8_t)); luaC_barrierback(L, gcvalue(l8_t), l8_n); } \
     else { Protect(luaV_settable(L, l8_t, l8_k, l8_n)); } }
 
 
@@ -594,7 +597,7 @@ void luaV_finishOp (lua_State *L) {
 #define arith_op(op,tm) { \
         TValue *rb = RKB(i); \
         TValue *rc = RKC(i); \
-        if (ttisnumber(rb) && ttisnumber(rc)) { \
+        if (__builtin_expect(ttisnumber(rb) && ttisnumber(rc), 1)) { \
           lua_Number nb = nvalue(rb), nc = nvalue(rc); \
           setnvalue(ra, op(L, nb, nc)); \
         } \
@@ -611,8 +614,7 @@ void luaV_finishOp (lua_State *L) {
 /* lua8 : with GCC, each instruction's code ends by going to the next one's */
 #define l8_fetch() \
     i = *(ci->u.l.savedpc++); \
-    if (l_unlikely8((L->hookmask & (LUA_MASKLINE | LUA_MASKCOUNT)) && \
-        (--L->hookcount == 0 || L->hookmask & LUA_MASKLINE))) { \
+    if (l_unlikely8(--L->hookcount <= 0)) { \
       Protect(traceexec(L)); \
     } \
     /* WARNING: several calls may realloc the stack and invalidate `ra' */ \

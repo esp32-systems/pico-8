@@ -541,7 +541,7 @@ LUA_API int lua_resume (lua_State *L, lua_State *from, int nargs) {
   L->nny = 0;  /* allow yields */
   if (from) {  /* (Not Lua's own : the hook, and its count, go in with it,) */
     L->hook = from->hook; L->hookmask = from->hookmask;
-    L->basehookcount = from->basehookcount; L->hookcount = from->hookcount;
+    L->basehookcount = from->basehookcount; L->hookcount = from->hookcount;L->linecount = from->linecount;
   }
   api_checknelems(L, (L->status == LUA_OK) ? nargs + 1 : nargs);
   status = luaD_rawrunprotected(L, resume, L->top - nargs);
@@ -562,7 +562,7 @@ LUA_API int lua_resume (lua_State *L, lua_State *from, int nargs) {
   }
   if (from) {  /* (and come out) */
     from->hook = L->hook; from->hookmask = L->hookmask;
-    from->basehookcount = L->basehookcount; from->hookcount = L->hookcount;
+    from->basehookcount = L->basehookcount; from->hookcount = L->hookcount;from->linecount = L->linecount;
   }
   L->nny = oldnny;  /* restore 'nny' */
   L->nCcalls--;

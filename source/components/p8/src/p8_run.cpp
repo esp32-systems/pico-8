@@ -21,6 +21,7 @@
 #include <string.h>
 #include <pthread.h>
 #include "p8_run.h"
+extern "C" uint64_t COMClockMicroseconds(void);
 #include "lauxlib.h"
 #include "lualib.h"
 #ifndef RUNTIME
@@ -78,6 +79,8 @@ static char menuLabels[6][17];
 static bool menuCalls[6];
 static int menuChosen = 0,menuButtons = 0;
 static bool menuStays = false;
+static bool keepsTime = true;
+static uint64_t began = 0;
 
 // *******************************************************************************************
 //
@@ -142,13 +145,21 @@ static void _Frame(void) {                                                      
     const uint32_t cycles = _Cycles(),each = CYCLES / 60 * perFrame;
     load = (float)cycles / each;
     late = (cycles + each - 1) / each;
+    #ifndef RUNTIME                                                                 // The board may need longer than PICO-8 would. Then draw less too
+    if (keepsTime) {
+        const int took = COMClockMicroseconds() - began,has = 1000000 / 60 * perFrame;
+        if ((took + has - 1) / has > late) late = (took + has - 1) / has;
+    }
+    #endif
     if (late < 1) late = 1;
     if (late > MOST_LATE) late = MOST_LATE;
     _Present();
     waiting = late * perFrame;
     _Hand(false);
     instructions = 0;p8Cost = 0;costAt = 0;
+    began = COMClockMicroseconds();
 }
+void P8KeepTime(bool on) { keepsTime = on; }
 
 void RUNWait(lua_State *L) {
     current = L;
@@ -179,7 +190,7 @@ static void _Line(lua_State *L,int line) {
     stopWanted = false;stepKind = 0;
     current = L;isStopped = true;stopCount++;
     while (isStopped && !isQuitting) _Hand(false);
-    isStopped = false;
+    isStopped = false;began = COMClockMicroseconds();
     if (isQuitting) luaL_error(L,"stopped");
     _SetHook(L);
 }
@@ -354,6 +365,7 @@ static void *_Thread(void *) {
     while (!itsTurn) pthread_cond_wait(&changed,&lock);
     pthread_mutex_unlock(&lock);
     _NoBlocks();
+    began = COMClockMicroseconds();
     lua_State *L = lua_newstate(_Allocate,NULL);
     if (L == NULL) { state = P8_FAILED;snprintf(message,sizeof(message),"There is no memory for it"); }
     else {

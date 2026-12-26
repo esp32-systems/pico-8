@@ -45,7 +45,7 @@ static uint32_t added = 0,taken = 0;
 static void _StartAgain(void) { startTime = COMClockMicroseconds();startTicks = ticks; }
 
 bool MCHInitialise(int soundRate) { rate = soundRate;return VIDInitialise(); }
-void MCHSetSpeed(int times) { wanted = (times < 0) ? 0 : (times > MCH_MAX_SPEED) ? MCH_MAX_SPEED : times;_StartAgain(); }
+void MCHSetSpeed(int times) { wanted = (times < 0) ? 0 : (times > MCH_MAX_SPEED) ? MCH_MAX_SPEED : times;P8KeepTime(wanted == 1);_StartAgain(); }
 int MCHGetSpeed(void) { return wanted; }
 void MCHPause(bool on) { paused = on;framesLeft = 0;_StartAgain(); }
 bool MCHIsPaused(void) { return paused; }

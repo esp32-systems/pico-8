@@ -71,6 +71,8 @@ LUA_API int lua_sethook (lua_State *L, lua_Hook func, int mask, int count) {
   L->basehookcount = count;
   resethookcount(L);
   L->hookmask = cast_byte(mask);
+  L->linecount = count;
+  if (mask & LUA_MASKLINE) L->hookcount = 0;
   return 1;
 }
 

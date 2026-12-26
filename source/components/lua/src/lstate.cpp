@@ -212,7 +212,7 @@ static void preinit_state (lua_State *L, global_State *g) {
   L->hookmask = 0;
   L->basehookcount = 0;
   L->allowhook = 1;
-  resethookcount(L);
+  resethookcount(L);L->linecount = 0;
   L->openupval = NULL;
   L->nny = 1;
   L->status = LUA_OK;
@@ -245,7 +245,7 @@ LUA_API lua_State *lua_newthread (lua_State *L) {
   L1->hookmask = L->hookmask;
   L1->basehookcount = L->basehookcount;
   L1->hook = L->hook;
-  resethookcount(L1);
+  resethookcount(L1);L1->linecount = L1->basehookcount;
   luai_userstatethread(L, L1);
   stack_init(L1, L);  /* init stack */
   lua_unlock(L);

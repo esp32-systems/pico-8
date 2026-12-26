@@ -168,6 +168,7 @@ struct lua_State {
   lu_byte allowhook;
   int basehookcount;
   int hookcount;
+  int linecount;  /* lua8 : the count, while each line is wanted. See traceexec */
   lua_Hook hook;
   GCObject *openupval;  /* list of open upvalues in this stack */
   GCObject *gclist;
