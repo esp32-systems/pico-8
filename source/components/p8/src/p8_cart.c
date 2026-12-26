@@ -261,4 +261,6 @@ bool P8LoadCart(P8CART *cart,const uint8_t *file,size_t size) {
     return true;
 }
 
+P8CART *P8NewCart(void) { return calloc(1,sizeof(P8CART)); }
+void P8DeleteCart(P8CART *cart) { if (cart != NULL) P8FreeCart(cart); free(cart); }
 void P8FreeCart(P8CART *cart) { free(cart->code);cart->code = NULL;cart->codeSize = 0; }

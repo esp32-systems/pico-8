@@ -114,15 +114,17 @@ static bool _Include(P8CART *cart) {
             if (colon != NULL) { *colon = '\0';tab = atoi(colon + 1); }
             uint8_t *file = _ReadBeside(name,found,&size);
             if (file == NULL) { LOG("There is no %s to include",name);free(out);return false; }
-            P8CART other;
-            memset(&other,0,sizeof(other));
+            P8CART *other = NULL;
             const uint8_t *text = file;
             uint8_t *made = NULL;
-            if (FILIsCart(found)) { if (P8LoadCart(&other,file,size)) { text = (const uint8_t *)other.code;size = (int)other.codeSize; } else size = 0; }
+            if (FILIsCart(found)) {
+                other = P8NewCart();
+                if (other != NULL && P8LoadCart(other,file,size)) { text = (const uint8_t *)other->code;size = (int)other->codeSize; } else size = 0;
+            }
             else { made = malloc(size + 1);if (made != NULL) { size = (int)P8FromUTF8((const char *)file,size,(char *)made);text = made; } }
             if (tab >= 0) text = _Tab(text,&size,tab);
             if (at + size + 2 < MOST_CODE) { memcpy(out + at,text,size);at += size;out[at++] = '\n'; }
-            free(made);free(file);P8FreeCart(&other);
+            free(made);free(file);P8DeleteCart(other);
         } else if (at + (next - p) < MOST_CODE) { memcpy(out + at,p,next - p);at += next - p; }
         p = next;
     }
@@ -174,15 +176,18 @@ static void _Clock(int *six,bool isLocal) {
 void FILInitialise(void) { p8Host = (P8HOST){ _LoadCart,_Saved,_Log,_IsKeyDown,_Clock }; }
 
 bool FILStartData(const char *name,const uint8_t *data,int size) {
-    P8CART cart;
-    memset(&cart,0,sizeof(cart));
-    if (!P8LoadCart(&cart,data,size)) return false;
     char was[sizeof(last)];
+    P8CART *cart = P8NewCart();
+    bool ok = cart != NULL && P8LoadCart(cart,data,size);
     strcpy(was,last);
-    snprintf(last,sizeof(last),"%s",name);
-    if (!_Include(&cart)) { strcpy(last,was);P8FreeCart(&cart);return false; }
-    snprintf(where,sizeof(where),"%s",name);
-    return P8Start(&cart,"");
+    if (ok) {
+        snprintf(last,sizeof(last),"%s",name);
+        ok = _Include(cart);
+        if (!ok) strcpy(last,was);
+    }
+    if (ok) { snprintf(where,sizeof(where),"%s",name);ok = P8Start(cart,""); }
+    P8DeleteCart(cart);
+    return ok;
 }
 
 bool FILStart(const char *name,const char *parameter) {

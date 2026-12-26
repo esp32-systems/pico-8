@@ -354,10 +354,10 @@ void P8Tick(void) {
     isQuitting = false;
     if (asked == ASK_RESTART) _Begin();
     if (asked == ASK_LOAD) {
-        P8CART next;
-        memset(&next,0,sizeof(next));
-        if (p8Host.loadCart != NULL && p8Host.loadCart(nextCart,&next)) P8Start(&next,p8Parameter);
+        P8CART *next = P8NewCart();
+        if (next != NULL && p8Host.loadCart != NULL && p8Host.loadCart(nextCart,next)) P8Start(next,p8Parameter);
         else { state = P8_FAILED;snprintf(message,sizeof(message),"%.100s isn't here",nextCart); }
+        P8DeleteCart(next);
     }
 }
 

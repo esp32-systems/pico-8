@@ -34,6 +34,8 @@ typedef struct {
 } P8CART;
 
 bool P8LoadCart(P8CART *cart,const uint8_t *file,size_t size);                      // .p8, .p8.png or .p8.rom, by what is in it
+P8CART *P8NewCart(void);                                                             // An empty one, or NULL. It is too big for the stack
+void P8DeleteCart(P8CART *cart);
 void P8FreeCart(P8CART *cart);
 const char *P8CartError(void);                                                      // Why it wasn't one
 size_t P8FromUTF8(const char *text,size_t size,char *to);                           // To its own characters. Never longer

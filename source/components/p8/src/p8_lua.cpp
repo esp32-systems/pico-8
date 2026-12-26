@@ -216,18 +216,18 @@ CALL(_memset) { MEMSet(_Size(L,1),_Int(L,2),_Size(L,3));p8Cost += _Size(L,3) / 2
 
 static int _Between(lua_State *L,bool writes) {                                     // reload() and cstore()
     int32_t to = _Size(L,1),from = _Size(L,2),size = lua_isnoneornil(L,3) ? P8_CART_SIZE : _Size(L,3);
-    P8CART other,*cart = &p8Cart;
-    memset(&other,0,sizeof(other));
+    P8CART *other = NULL,*cart = &p8Cart;
     if (lua_isstring(L,4) && !writes) {
-        if (p8Host.loadCart == NULL || !p8Host.loadCart(lua_tostring(L,4),&other)) return 0;
-        cart = &other;
+        other = P8NewCart();
+        if (other == NULL || p8Host.loadCart == NULL || !p8Host.loadCart(lua_tostring(L,4),other)) { P8DeleteCart(other);return 0; }
+        cart = other;
     }
     if (lua_isstring(L,4) && writes) return 0;                                      // Another cartridge isn't changed
     for (int32_t i = 0;i < size;i++) {
         if (writes) { if (to + i < P8_CART_SIZE) cart->data[to + i] = p8RAM[MEMMap(from + i)]; }
         else p8RAM[MEMMap(to + i)] = (from + i < P8_CART_SIZE) ? cart->data[from + i] : 0;
     }
-    if (cart == &other) P8FreeCart(&other);
+    P8DeleteCart(other);
     p8Cost += size;
     return _GiveInt(L,size);
 }
@@ -342,6 +342,22 @@ CALL(_pairs) {                                                                  
     if (lua_isnoneornil(L,1)) { lua_pushcfunction(L,_Nothing);return 1; }
     lua_pushvalue(L,lua_upvalueindex(1));lua_pushvalue(L,1);lua_call(L,1,3);
     return 3;
+}
+CALL(_pack) {
+    const int n = lua_gettop(L);
+    lua_createtable(L,n,1);
+    lua_insert(L,1);
+    for (int i = n;i >= 1;i--) lua_rawseti(L,1,i);
+    _GiveInt(L,n);lua_setfield(L,1,"n");
+    return 1;
+}
+CALL(_unpack) {
+    if (!lua_istable(L,1)) return 0;
+    const int from = _IntOr(L,2,1),to = _IntOr(L,3,lua_rawlen(L,1));
+    if (from > to) return 0;
+    if (!lua_checkstack(L,to - from + 1)) return luaL_error(L,"too many results to unpack");
+    for (int i = from;i <= to;i++) lua_rawgeti(L,1,i);
+    return to - from + 1;
 }
 CALL(_sub) {
     size_t size;
@@ -482,7 +498,7 @@ static const luaL_Reg commands[] = {
     { "print",_print },{ "cursor",_cursor },{ "color",_color },{ "camera",_camera },{ "clip",_clip },{ "fillp",_fillp },{ "pal",_pal },{ "palt",_palt },
     { "peek",_peek },{ "peek2",_peek2 },{ "peek4",_peek4 },{ "poke",_poke },{ "poke2",_poke2 },{ "poke4",_poke4 },{ "memcpy",_memcpy },{ "memset",_memset },
     { "reload",_reload },{ "cstore",_cstore },{ "cartdata",_cartdata },{ "dget",_dget },{ "dset",_dset },
-    { "add",_add },{ "del",_del },{ "deli",_deli },{ "count",_count },{ "all",_all },{ "foreach",_foreach },{ "sub",_sub },
+    { "add",_add },{ "del",_del },{ "deli",_deli },{ "count",_count },{ "all",_all },{ "foreach",_foreach },{ "sub",_sub },{ "pack",_pack },{ "unpack",_unpack },
     { "rnd",_rnd },{ "srand",_srand },{ "btn",_btn },{ "btnp",_btnp },{ "time",_time },{ "t",_time },{ "flip",_flip },{ "stop",_stop },{ "run",_run },
     { "load",_load },{ "assert",_assert },{ "reset",_reset },{ "printh",_printh },{ "menuitem",_menuitem },{ "extcmd",_extcmd },{ "stat",_stat },
     { "sfx",_sfx },{ "music",_music },{ "serial",_serial },{ "holdframe",_silent },{ "_set_fps",_silent },

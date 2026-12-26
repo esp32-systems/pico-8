@@ -189,12 +189,23 @@ void DRWRectangle(int x0,int y0,int x1,int y1,FIX colour,bool fills) {
     for (int y = _Between(y0 + 1,0,128);y < y1 && y < 128;y++) { _Dot(&p,x0,y);if (x1 != x0) _Dot(&p,x1,y); }
 }
 
+//
+//      An eighth of a circle, as PICO-8 draws it (these steps are from zepto8). x is the longer way.
+//
+typedef struct { int x,y,error; } EIGHTH;
+
+static inline void _NextOf(EIGHTH *e,int r) {
+    e->y++;
+    if (e->error < r - 1) { e->error += 1 + 2 * e->y;return; }
+    e->x--;
+    e->error += 1 + 2 * (e->y - e->x);
+}
+
 static int _CornerWidth(int r,int row) {                                            // How far in the edge is, so many rows from the top
-    int x = 0,y = r,d = 1 - r,in = 0;                                               // (A quarter of the circle that DRWCircle draws)
-    for (;x <= y;x++) {
-        if (r - y == row) in = r - x;
-        if (r - x == row) return r - y;
-        if (d < 0) d += 2 * x + 3; else { d += 2 * (x - y) + 5;y--; }
+    int in = r;
+    for (EIGHTH e = { r,0,0 };e.x >= e.y;_NextOf(&e,r)) {
+        if (r - e.y == row && r - e.x < in) in = r - e.x;
+        if (r - e.x == row && r - e.y < in) in = r - e.y;
     }
     return in;
 }
@@ -226,19 +237,18 @@ void DRWCircle(int cx,int cy,int r,FIX colour,bool fills) {
     cx -= p.x;cy -= p.y;
     if (!p.inverts && (cx + r < p.left || cx - r >= p.right || cy + r < p.top || cy - r >= p.bottom)) return;
     if (fills) _Above(&p,cy - r,cy + r); else p.inverts = false;
-    int d = 1 - r;
-    for (int x = 0,y = r;x <= y;x++) {                                              // An eighth, and the rest are the same
+    for (EIGHTH e = { r,0,0 };e.x >= e.y;) {                                        // The rest are the same
+        const int x = e.y,y = e.x;
+        _NextOf(&e,r);
         if (!fills) {
             _Dot(&p,cx + x,cy + y);_Dot(&p,cx - x,cy + y);_Dot(&p,cx + x,cy - y);_Dot(&p,cx - x,cy - y);
             _Dot(&p,cx + y,cy + x);_Dot(&p,cx - y,cy + x);_Dot(&p,cx + y,cy - x);_Dot(&p,cx - y,cy - x);
             p8Cost += 4;
-        } else {
-            _Span(&p,cx - y,cx + y,cy + x);
-            if (x > 0) _Span(&p,cx - y,cx + y,cy - x);
+            continue;
         }
-        if (d < 0) { d += 2 * x + 3;continue; }
-        if (fills && x != y) { _Span(&p,cx - x,cx + x,cy + y);_Span(&p,cx - x,cx + x,cy - y); }
-        d += 2 * (x - y) + 5;y--;
+        _Span(&p,cx - y,cx + y,cy + x);
+        if (x > 0) _Span(&p,cx - y,cx + y,cy - x);
+        if (e.x != y && x != y) { _Span(&p,cx - x,cx + x,cy + y);_Span(&p,cx - x,cx + x,cy - y); }     // Only the widest on that row
     }
 }
 
