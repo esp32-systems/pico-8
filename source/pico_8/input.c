@@ -18,7 +18,7 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include "lua8.h"
+#include "pico_8.h"
 #include "p8_module.h"
 #include "usb_keycodes.h"
 #include "input.h"

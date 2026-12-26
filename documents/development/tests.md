@@ -1,6 +1,6 @@
 # The tests
 
-`python3 source/tests/lua8/run.py` needs `build/lua8`, and nothing else. It runs on the PC, and GitHub runs it too. It makes cartridges that check themselves, and it checks :
+`python3 source/tests/pico_8/run.py` needs `build/pico_8`, and nothing else. It runs on the PC, and GitHub runs it too. It makes cartridges that check themselves, and it checks :
 
 - Lua : its numbers, shorthand, tables, coroutines and strings.
 - Memory, and the parts of it that can be moved or are shared.

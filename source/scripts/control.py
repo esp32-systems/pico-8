@@ -3,7 +3,7 @@
 # *******************************************************************************************
 #
 #       Name :      control.py
-#       Purpose :   Control Lua-8 (on the board, or the PC) from the PC.
+#       Purpose :   Control PICO-8 (on the board, or the PC) from the PC.
 #       Date :      26th December 2026
 #       Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 #
@@ -100,13 +100,13 @@ class Link:
                     line = self._ReadLine(end - time.time())
                 except ControlError:
                     break
-                if line.startswith("OK LUA8CONTROL"):
+                if line.startswith("OK PICO8CONTROL"):
                     time.sleep(0.05)                                            # Anything after it : discard.
                     self.buffer = b""
                     self._Receive()
                     self.lastReply = time.time()
                     return
-        raise ControlError("Lua-8 does not answer : is the emulator running ?")
+        raise ControlError("PICO-8 does not answer : is the emulator running ?")
 
     #
     #       Send a command, return the reply after OK (or raise its error).
@@ -400,7 +400,7 @@ def Profile(link,core1,lines):
         if not some: break
         where += some
     here = os.path.dirname(os.path.abspath(__file__))
-    elf = os.path.join(here,"..","lua8","build","board","p4","firmware.elf")
+    elf = os.path.join(here,"..","pico_8","build","board","p4","firmware.elf")
     tool = os.path.expanduser("~/.platformio/packages/toolchain-riscv32-esp/bin/riscv32-esp-elf-addr2line")
     different = sorted(set(where))
     out = subprocess.run([ tool,"-f","-e",elf ] + different,capture_output = True,text = True).stdout.split("\n")
@@ -438,7 +438,7 @@ def ReadNumber(text):
     return int(text,16)
 
 def Main():
-    parser = argparse.ArgumentParser(description = "Control Lua-8, on the board or on the PC.",
+    parser = argparse.ArgumentParser(description = "Control PICO-8, on the board or on the PC.",
         formatter_class = argparse.RawDescriptionHelpFormatter,
         epilog = """commands:
   ls [dir]                      list the storage (SD card)

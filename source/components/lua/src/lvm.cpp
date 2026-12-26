@@ -60,7 +60,7 @@ int luaV_tostring (lua_State *L, StkId obj) {
 static void traceexec (lua_State *L) {
   CallInfo *ci = L->ci;
   lu_byte mask = L->hookmask;
-  /* lua8 : there is one test for each instruction, of hookcount. It is kept at 0 when each line is wanted, and then linecount
+  /* pico_8 : there is one test for each instruction, of hookcount. It is kept at 0 when each line is wanted, and then linecount
      has the count. With no hook at all it is set so high that it hardly ever comes here */
   if (!(mask & (LUA_MASKLINE | LUA_MASKCOUNT))) { L->hookcount = MAX_INT; return; }
   int counthook = (mask & LUA_MASKCOUNT) != 0;
@@ -111,7 +111,7 @@ static void callTM (lua_State *L, const TValue *f, const TValue *p1,
 
 
 /*
-** lua8 : what is in a table already, by a short string or by its place in the array. That is nearly all of them, so they are
+** pico_8 : what is in a table already, by a short string or by its place in the array. That is nearly all of them, so they are
 ** done here with no call. NULL means that the rest of Lua must look (it isn't there, or has a metatable's rule).
 */
 static inline __attribute__((always_inline)) TValue *l8_quick (const TValue *t, const TValue *key) {
@@ -611,7 +611,7 @@ void luaV_finishOp (lua_State *L) {
         } \
         else { Protect(luaV_arith(L, ra, rb, rb, tm)); } }
 
-/* lua8 : with GCC, each instruction's code ends by going to the next one's */
+/* pico_8 : with GCC, each instruction's code ends by going to the next one's */
 #define l8_fetch() \
     i = *(ci->u.l.savedpc++); \
     if (l_unlikely8(--L->hookcount <= 0)) { \

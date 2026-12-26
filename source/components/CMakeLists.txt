@@ -11,7 +11,7 @@
 #
 #       Every part in LIBRARY_PARTS has an include directory (its interface) and a src
 #       directory, every .c, .cpp, .s or .S file of which (at any depth) is built. An application
-#       requires the component ("REQUIRES components") and includes lua8.h.
+#       requires the component ("REQUIRES components") and includes pico_8.h.
 #
 # *******************************************************************************************
 
@@ -43,7 +43,7 @@ list(APPEND LIBRARY_INCLUDES lua/debugger)
 #
 set(TINYUSB_VERSION 32aa284d645c0ec6645e3f3f4d79d47fbe5e1e45)
 include(${CMAKE_CURRENT_LIST_DIR}/../environment/download.cmake)
-lua8_download(TINYUSB_DIR tinyusb https://github.com/hathach/tinyusb.git ${TINYUSB_VERSION})
+pico_8_download(TINYUSB_DIR tinyusb https://github.com/hathach/tinyusb.git ${TINYUSB_VERSION})
 set(TINYUSB_SRC ${TINYUSB_DIR}/src)
 list(APPEND LIBRARY_SOURCES
     ${TINYUSB_SRC}/tusb.c

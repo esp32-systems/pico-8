@@ -1,12 +1,12 @@
 # GitHub, and putting it on the board
 
-The repository is https://github.com/esp32-systems/lua8. `.github/workflows/build.yml` has GitHub build three things, each time `main` is pushed (unless only `development` or `components` documents changed) :
+The repository is https://github.com/esp32-systems/pico-8. `.github/workflows/build.yml` has GitHub build three things, each time `main` is pushed (unless only `development` or `components` documents changed) :
 
 | | |
 | --- | --- |
-| `lua8-linux` | The program, and SDL3. Built on Ubuntu 24.04, so for that or newer |
-| `lua8-windows` | The program, and SDL3. It is built on Linux, then started on Windows |
-| `lua8-board` | One file for the board, `lua8-board.bin` |
+| `pico_8-linux` | The program, and SDL3. Built on Ubuntu 24.04, so for that or newer |
+| `pico_8-windows` | The program, and SDL3. It is built on Linux, then started on Windows |
+| `pico_8-board` | One file for the board, `pico_8-board.bin` |
 
 They are at the bottom of the run's page, under "Actions", and are kept for 90 days. Each has the licence, the documents and the software.
 
@@ -17,7 +17,7 @@ They are at the bottom of the run's page, under "Actions", and are kept for 90 d
 1. On the PC, look at the picture that this leaves, which should be a ring of dots. Then the same with a cartridge, `-load` :
 
 ```
-build/lua8 -headless -speed 0 -frames 400 -screenshot 1.ppm
+build/pico_8 -headless -speed 0 -frames 400 -screenshot 1.ppm
 ```
 
 2. Run the tests in `tests.md`. All should pass.
@@ -39,12 +39,12 @@ That builds them again, and makes a release with all three, the documents and th
 | | |
 | --- | --- |
 | `python3 source/scripts/flash.py` | Fetch GitHub's latest, and put it on the board. It needs `gh`, signed in |
-| `python3 source/scripts/flash.py lua8-board.bin` | A file |
-| `esptool write-flash 0 lua8-board.bin` | The same, with nothing from here : `../install.md` has it for users |
-| `make upload`, in `source/lua8` | Build it here, and send it. Quickest when changing the code |
+| `python3 source/scripts/flash.py pico_8-board.bin` | A file |
+| `esptool write-flash 0 pico_8-board.bin` | The same, with nothing from here : `../install.md` has it for users |
+| `make upload`, in `source/pico_8` | Build it here, and send it. Quickest when changing the code |
 
 The SD card isn't touched. Anything in the flash's `nvs` part is cleared, but nothing is kept there.
 
 ## The Windows version, here
 
-`make windows`, in `source/lua8`, makes `build/windows/lua8.exe`. It needs `g++-mingw-w64-x86-64`. Wine runs it.
+`make windows`, in `source/pico_8`, makes `build/windows/pico_8.exe`. It needs `g++-mingw-w64-x86-64`. Wine runs it.

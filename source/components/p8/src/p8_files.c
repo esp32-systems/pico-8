@@ -24,7 +24,7 @@
 #ifdef RUNTIME
 #define HOME            ""
 #else
-#define HOME            "/lua8"
+#define HOME            "/pico_8"
 #endif
 #define SAVES           HOME "/saves"
 #define MOST_FILE       (4 * 1024 * 1024)
@@ -208,7 +208,7 @@ void FILStartOwn(void) {
         "function _draw()\ncls(1)\n"
         "for i=0,31 do local a=i/32+n/600 local z=1+sin(n/300+i/16)/3\n"
         "circfill(64+cos(a)*50*z,40+sin(a)*20*z,1+z,8+i%8) end\n"
-        "print('\\^w\\^tlua-8',44,34,7)\n"
+        "print('\\^w\\^tpico-8',40,34,7)\n"
         "print('print screen is the menu.',14,84,6)\nprint('start a cartridge from there.',6,92,6)\n"
         "print('.p8  .p8.png  .p8.rom',22,106,13)\nend\n";
     FILStartData("",(const uint8_t *)own,sizeof(own) - 1);

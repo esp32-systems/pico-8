@@ -9,7 +9,7 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      The file is lua8.cfg : a line for each, its name and value. A line that isn't known, or a value that
+//      The file is pico_8.cfg : a line for each, its name and value. A line that isn't known, or a value that
 //      can't be, is ignored. It is written when the menu closes, if something was changed. The command
 //      line's options are used after it is read. (From the BBC emulator's settings.c.)
 //
@@ -26,10 +26,10 @@
 
 #ifdef RUNTIME
 #define DIRECTORY       "/"
-#define FILE_NAME       "/lua8.cfg"
+#define FILE_NAME       "/pico_8.cfg"
 #else
-#define DIRECTORY       "/lua8"
-#define FILE_NAME       "/lua8/lua8.cfg"                                                  // The rest of the card is for other things.
+#define DIRECTORY       "/pico_8"
+#define FILE_NAME       "/pico_8/pico_8.cfg"                                                  // The rest of the card is for other things.
 #endif
 #define FILE_SIZE       (2048)                                                      // The most that is read
 #define USUAL_VOLUME    (70)

@@ -5,7 +5,7 @@ __lua__
 -- collect the coins, and keep away from the rocks. o starts, and gives a burst of speed
 
 function _init()
- cartdata("lua8_dodge")
+ cartdata("pico_8_dodge")
  best=dget(0)
  state="title"
  stars={}

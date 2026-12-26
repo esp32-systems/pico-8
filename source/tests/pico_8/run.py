@@ -18,7 +18,7 @@
 import os,socket,struct,subprocess,sys,tempfile,time,zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PROGRAM = os.path.join(HERE,"../../../build/lua8")
+PROGRAM = os.path.join(HERE,"../../../build/pico_8")
 CONTROL = os.path.join(HERE,"../../scripts/control.py")
 wrong = 0
 
@@ -188,9 +188,9 @@ def Files(work):
     Check("A damaged one is refused",r.returncode == 1,str(r.returncode))
 
 def Saving(work):
-    Checks(work,"cartdata() : nothing the first time",'is("new",cartdata("lua8_test"),false) is("none",dget(3),0) dset(3,12.5) function _update() end',60)
-    Check("It is in /saves",os.path.exists(os.path.join(work,"saves/lua8_test.dat")))
-    Checks(work,"and there the next time",'is("old",cartdata("lua8_test"),true) is("kept",dget(3),12.5)')
+    Checks(work,"cartdata() : nothing the first time",'is("new",cartdata("pico_8_test"),false) is("none",dget(3),0) dset(3,12.5) function _update() end',60)
+    Check("It is in /saves",os.path.exists(os.path.join(work,"saves/pico_8_test.dat")))
+    Checks(work,"and there the next time",'is("old",cartdata("pico_8_test"),true) is("kept",dget(3),12.5)')
 
 def Keys(work):
     Checks(work,"The keyboard",'s="" poke(0x5f2d,1) function _update() while (stat(30)) s..=stat(31) if (#s==3) is("typed",s,"hi\\r") s="" end',60,"",1,"-type","hi\\n")

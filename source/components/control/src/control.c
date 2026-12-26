@@ -18,7 +18,7 @@
 //      nothing needs quoting. The reply is a line : "OK", perhaps followed by a space and
 //      the answer, or "ERR" and a message.
 //
-//      HELLO                       Start : the log is turned off. OK LUA8CONTROL <version>
+//      HELLO                       Start : the log is turned off. OK PICO8CONTROL <version>
 //      BYE                         End : the log is turned on again (also after 10s silence).
 //      STATUS                      OK <paused> <frames left to run> <frame count>
 //      DIR <dir>                   OK <entries> : each <D or F>:<size>:<name>, comma separated
@@ -472,7 +472,7 @@ static void _Execute(void) {
     for (char *q = word;*q != '\0';q++) *q = toupper(*q);
     if (strcmp(word,"HELLO") == 0) {
         connected = true;COMSetLogging(false);
-        snprintf(reply,LINE_SIZE,"OK LUA8CONTROL %d",VERSION);
+        snprintf(reply,LINE_SIZE,"OK PICO8CONTROL %d",VERSION);
     } else if (!connected) {                                                        // Anything else first : ignored.
         return;
     } else if (strcmp(word,"BYE") == 0) { _Reply("OK"); }

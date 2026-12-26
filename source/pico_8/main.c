@@ -2,7 +2,7 @@
 // *******************************************************************************************
 //
 //      Name :      main.c
-//      Purpose :   Lua-8 : a machine that runs PICO-8 cartridges
+//      Purpose :   PICO-8 : it runs its cartridges
 //      Date :      26th December 2026
 //      Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 //
@@ -22,7 +22,7 @@
 //          -type <text>        Type this once it has started, for a cartridge that uses the keyboard. \n is RETURN
 //
 
-#include "lua8.h"
+#include "pico_8.h"
 #include "p8_module.h"
 #include "control_module.h"
 #include "network_module.h"
@@ -112,7 +112,7 @@ int MAINPROGRAM(void) {
     if (P8GetState() == P8_EMPTY) FILStartOwn();
     if (typeText != NULL) INPType(typeText);
     if (speed >= 0) MCHSetSpeed(speed);
-    LOG("Lua-8 started");
+    LOG("PICO-8 started");
     MCHSTATISTICS *s = MCHGetStatistics(),last = *s;
     while (COMAppRunning()) {
         const uint64_t from = COMClockMicroseconds();

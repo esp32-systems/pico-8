@@ -1,8 +1,8 @@
-# Lua-8
+# PICO-8
 
 It runs PICO-8 cartridges, on the Olimex ESP32-P4-PC board and the PC, and has a real debugger for their Lua : breakpoints, stepping, and every variable.
 
-It isn't PICO-8, and isn't by Lexaloffle Games, who make it. It has none of their program, and nothing to write cartridges with. [PICO-8](https://www.lexaloffle.com/pico-8.php) has that, and is worth buying.
+This is an emulator. [PICO-8](https://www.lexaloffle.com/pico-8.php) itself is by Lexaloffle Games, who have nothing to do with this. None of their program is in it, and there is nothing here to write cartridges with. Theirs has that, and is worth buying.
 
 | | |
 | --- | --- |

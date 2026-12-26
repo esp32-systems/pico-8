@@ -5,11 +5,11 @@ It runs PICO-8's cartridges : 128 x 128 pixels in 16 colours, four channels of s
 ## On a PC
 
 ```
-make -C source/lua8 emulator
-build/lua8 -load software/dodge.p8
+make -C source/pico_8 emulator
+build/pico_8 -load software/dodge.p8
 ```
 
-It needs a C and C++ compiler, CMake and SDL3. `build/lua8 --help` lists the options.
+It needs a C and C++ compiler, CMake and SDL3. `build/pico_8 --help` lists the options.
 
 | | |
 | --- | --- |
@@ -48,11 +48,11 @@ A cartridge that asks for the keyboard and mouse gets them.
 
 ## The menu
 
-Arrow keys move and change, and RETURN chooses. The cartridge stops while it is open. What you choose is kept in `lua8.cfg`, which is in `/lua8` on the board.
+Arrow keys move and change, and RETURN chooses. The cartridge stops while it is open. What you choose is kept in `pico_8.cfg`, which is in `/pico_8` on the board.
 
 "Its own" are what the cartridge adds to the menu, with `menuitem()`.
 
-What cartridges save, with `cartdata()`, is in `/lua8/saves` on the board, and `saves` on the PC's storage.
+What cartridges save, with `cartdata()`, is in `/pico_8/saves` on the board, and `saves` on the PC's storage.
 
 ## The debugger
 

@@ -17,8 +17,8 @@
 #
 import glob,os,shutil,subprocess,sys,tempfile
 
-REPOSITORY = "esp32-systems/lua8"
-NAME = "lua8-board"
+REPOSITORY = "esp32-systems/pico-8"
+NAME = "pico_8-board"
 
 def Esptool():
     found = shutil.which("esptool") or next(iter(glob.glob(os.path.expanduser("~/.platformio/penv/*/esptool*"))),None)

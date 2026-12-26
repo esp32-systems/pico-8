@@ -56,18 +56,18 @@ jobs:
           cmake -S SDL3-$SDL_VERSION -B sdl -DCMAKE_BUILD_TYPE=Release -DSDL_TESTS=OFF -DCMAKE_INSTALL_PREFIX="$HOME/sdl" -DCMAKE_INSTALL_LIBDIR=lib
           cmake --build sdl -j4 && cmake --install sdl
       - name: Build
-        run: CMAKE_PREFIX_PATH="$HOME/sdl" make -C source/lua8 emulator
+        run: CMAKE_PREFIX_PATH="$HOME/sdl" make -C source/pico_8 emulator
       - name: Test it
-        run: python3 source/tests/lua8/run.py
+        run: python3 source/tests/pico_8/run.py
       - name: Put it together
         run: |
-          mkdir -p out && cp build/lua8 LICENSE NOTICE documents/*.md out/ && cp -r software out/
+          mkdir -p out && cp build/pico_8 LICENSE NOTICE documents/*.md out/ && cp -r software out/
           cp -L ~/sdl/lib/libSDL3.so.0 out/
-          patchelf --set-rpath '$ORIGIN' out/lua8
-          out/lua8 --help
-          tar czf lua8-linux.tar.gz --transform 's,^out,lua8,' out
+          patchelf --set-rpath '$ORIGIN' out/pico_8
+          out/pico_8 --help
+          tar czf pico_8-linux.tar.gz --transform 's,^out,pico_8,' out
       - uses: actions/upload-artifact@v7
-        with: { name: lua8-linux, path: lua8-linux.tar.gz, if-no-files-found: error }
+        with: { name: pico_8-linux, path: pico_8-linux.tar.gz, if-no-files-found: error }
 
   windows:
     runs-on: ubuntu-24.04
@@ -78,10 +78,10 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -qy g++-mingw-w64-x86-64
       - name: Build
         run: |
-          make -C source/lua8 windows
+          make -C source/pico_8 windows
           cp LICENSE NOTICE documents/*.md build/windows/ && cp -r software build/windows/
       - uses: actions/upload-artifact@v7
-        with: { name: lua8-windows, path: build/windows, if-no-files-found: error }
+        with: { name: pico_8-windows, path: build/windows, if-no-files-found: error }
 
   windows-test:
     needs: windows
@@ -89,12 +89,12 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/download-artifact@v8
-        with: { name: lua8-windows, path: lua8 }
+        with: { name: pico_8-windows, path: pico_8 }
       - name: It runs
         shell: bash
         run: |
-          cd lua8 && ./lua8.exe --help
-          mkdir card && ./lua8.exe -storage card -headless -speed 0 -frames 100 -dump dump.bin && test "$(wc -c <dump.bin)" = 65536
+          cd pico_8 && ./pico_8.exe --help
+          mkdir card && ./pico_8.exe -storage card -headless -speed 0 -frames 100 -dump dump.bin && test "$(wc -c <dump.bin)" = 65536
 
   board:
     runs-on: ubuntu-24.04
@@ -110,11 +110,11 @@ jobs:
       - name: Build
         run: |
           pip install -q platformio==6.2.0
-          make -C source/lua8 compile
+          make -C source/pico_8 compile
           mkdir -p out && cp LICENSE NOTICE documents/*.md out/ && cp -r software out/
-          cp source/lua8/build/board/p4/firmware.factory.bin out/lua8-board.bin
+          cp source/pico_8/build/board/p4/firmware.factory.bin out/pico_8-board.bin
       - uses: actions/upload-artifact@v7
-        with: { name: lua8-board, path: out, if-no-files-found: error }
+        with: { name: pico_8-board, path: out, if-no-files-found: error }
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -128,8 +128,8 @@ jobs:
       - name: Release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          mv lua8-windows lua8 && zip -qr lua8-windows.zip lua8
-          (cd lua8-board && zip -qr ../lua8-board.zip *)
+          mv pico_8-windows pico_8 && zip -qr pico_8-windows.zip pico_8
+          (cd pico_8-board && zip -qr ../pico_8-board.zip *)
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" \
-            --notes "Nothing else is needed. The board : esptool write-flash 0 lua8-board.bin, as install.md says" \
-            lua8-linux/lua8-linux.tar.gz lua8-windows.zip lua8-board.zip lua8-board/lua8-board.bin
+            --notes "Nothing else is needed. The board : esptool write-flash 0 pico_8-board.bin, as install.md says" \
+            pico_8-linux/pico_8-linux.tar.gz pico_8-windows.zip pico_8-board.zip pico_8-board/pico_8-board.bin

@@ -4,7 +4,7 @@ On 26th December 2026. Nobody has listened to it.
 
 ## The tests
 
-`python3 source/tests/lua8/run.py` : none is wrong. `development/tests.md` says what they check.
+`python3 source/tests/pico_8/run.py` : none is wrong. `development/tests.md` says what they check.
 
 zepto8's own test cartridges, which aren't here : 116 of 118 pass. The other two want a shift by 32 or more to go round, as it did before PICO-8 0.2.
 
