@@ -206,7 +206,7 @@ def Control(work):
     try:
         time.sleep(1)
         line = 10                                                                       # "double" is on the 8th line, after the test's own first
-        Do("buttons","0","o=20")
+        Do("joy","1","o:20")
         Check("A button, held by control.py",Do("lua","held") == "true",Do("lua","held"))
         Do("break",str(line - 1))
         Check("A breakpoint",Do("where") == "stopped : line 9, in double",Do("where"))
