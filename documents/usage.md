@@ -21,6 +21,18 @@ It needs a C and C++ compiler, CMake and SDL3. `build/pico_8 --help` lists the o
 | `-frames <n>` `-screenshot <file>` `-dump <file>` `-samples <file>` | Run for so long, then save the picture, the memory or the sound |
 | `-storage <dir>` `-headless` `-control [port]` | Where the "SD card" is, no window, and `control.py` |
 
+## Getting cartridges
+
+Most are on PICO-8's own site, https://www.lexaloffle.com/pico-8.php, under "Cartridges". There is no link called "download" :
+
+1. Open the game's own page, not the list of games.
+2. By the player is "Cart #", and a number. Right-click "Cart", and save the link.
+3. What you have ends in `.p8.png`. It looks like a picture of a cartridge, and it is the cartridge : the game is hidden in the picture's colours.
+
+Don't change its size, convert it, or take a screenshot of it instead, as the game is then lost. `.p8` files work too.
+
+Copy it anywhere on the SD card, or send it to the board with `control.py put`. The board has no browser, and no `splore`, so it can't fetch them itself.
+
 ## Starting a cartridge
 
 Print Screen, then "Start a cartridge". A letter goes to the next name that starts with it. ESC closes the list.
@@ -74,16 +86,17 @@ It has the program, the function's local variables, who called it, and the globa
 | TAB | The cartridge's picture |
 | Arrow keys, Page Up, Page Down | Choose a line |
 
-## From a script
+## Controlling it from the PC
 
-`python3 source/scripts/control.py -h` lists what it does. `-r` is the PC's, started with `-control`, and without it the board's. For example :
+`source/scripts/control.py` controls the emulator from a PC while it runs : the board, over its USB-C cable, or with `-r` the PC version, if that was started with `-control`. It copies files, starts programs, presses keys, takes pictures, reads and changes memory, and measures the speed. [control.md](control.md) has all its commands, as `-h` does.
 
 ```
-control.py -r break 42
-control.py -r where
-control.py -r lua "lives"
-control.py -r lua "lives=9"
-control.py -r step
+control.py start /game.p8   start a cartridge
+control.py break 42         stop at that line
+control.py lua "lives"      the value of a variable
+control.py lua "lives=9"    and change it
+control.py step             one more line
+control.py shot             save the display, as shot.png
 ```
 
 `lua` with a stopped cartridge uses the variables of the function it is in.

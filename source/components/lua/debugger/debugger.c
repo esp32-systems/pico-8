@@ -60,8 +60,8 @@
 #define BELOW_COLUMNS   (2)                                                         // Of globals
 #define KEYS            (16)
 
-enum { PAPER,INK,DIM,TITLE,CURRENT,BREAKPOINT,CHOSEN };
-static const uint32_t colours[] = { 0x101020,0xE8E8F0,0x7880A0,0xFFD800,0x20502C,0x902030,0x303860 };
+enum { PAPER,VALUE,NAME,HERE,BREAKPOINT,CHOSEN };                                   // Values are cyan, names green, where it is yellow
+static const uint32_t colours[] = { 0x000044,0x00FFFF,0x00FF00,0xFFFF00,0xC00000,0x303880 };
 
 typedef struct { uint8_t character,colours; } CELL;                                 // Ink, and the paper in the top half
 static CELL (*cells)[COLUMNS] = NULL,(*painted)[COLUMNS] = NULL;
@@ -89,13 +89,19 @@ bool DBGKey(uint8_t code) {
 //
 // *******************************************************************************************
 
-static void _Clear(void) { for (int y = 0;y < ROWS;y++) for (int x = 0;x < COLUMNS;x++) cells[y][x] = (CELL){ ' ',INK | PAPER << 4 }; }
+static void _Clear(void) { for (int y = 0;y < ROWS;y++) for (int x = 0;x < COLUMNS;x++) cells[y][x] = (CELL){ ' ',VALUE | PAPER << 4 }; }
 
 static void _Print(int row,int column,int width,int ink,int paper,const char *text) {   // Filled with spaces to the width
     for (int i = 0;i < width && column + i < COLUMNS;i++) {
         const uint8_t c = (*text != '\0') ? *text++ : ' ';
         cells[row][column + i] = (CELL){ (c < 32 || c > 126) ? '?' : c,ink | paper << 4 };
     }
+}
+
+static void _Named(int row,int column,int width,const char *name,const char *value) {
+    _Print(row,column,width,NAME,PAPER,name);
+    const int length = strlen(name) + 1;
+    if (length < width) _Print(row,column + length,width - length,VALUE,PAPER,value);
 }
 
 static void _DrawCell(uint8_t *fb,int row,int column) {
@@ -130,31 +136,31 @@ static void _Draw(void) {
     _Clear();
     const int line = P8GetLevel(level,name,sizeof(name)),count = P8GetLineCount(),levels = P8GetLevels();
     snprintf(text,sizeof(text),"%s : line %d, in %s",(P8GetState() == P8_FAILED) ? P8GetMessage() : "Stopped",line,name);
-    _Print(0,0,COLUMNS,TITLE,PAPER,text);
+    _Print(0,0,COLUMNS,HERE,PAPER,text);
     if (chosen < 1) chosen = 1;
     if (chosen > count) chosen = count;
     if (chosen < top) top = chosen;
     if (chosen >= top + SOURCE_ROWS) top = chosen - SOURCE_ROWS + 1;
     for (int i = 0;i < SOURCE_ROWS && top + i <= count;i++) {
-        const int n = top + i,paper = (n == line) ? CURRENT : P8IsBreakpoint(n) ? BREAKPOINT : (n == chosen) ? CHOSEN : PAPER;
+        const int n = top + i,paper = (n == chosen) ? CHOSEN : PAPER;
         P8GetSource(n,value,SOURCE_WIDTH - 7);
         snprintf(text,sizeof(text),"%5d%c%s",n,(n == chosen) ? '>' : P8IsBreakpoint(n) ? '*' : ' ',value);
-        _Print(SOURCE_TOP + i,0,SOURCE_WIDTH,INK,paper,text);
-        for (int x = 0;x < 5;x++) cells[SOURCE_TOP + i][x].colours = DIM | ((P8IsBreakpoint(n) ? BREAKPOINT : paper) << 4);
+        _Print(SOURCE_TOP + i,0,SOURCE_WIDTH,(n == line) ? HERE : VALUE,paper,text);
+        for (int x = 0;x < 5;x++) cells[SOURCE_TOP + i][x].colours = ((n == line) ? HERE : NAME) | ((P8IsBreakpoint(n) ? BREAKPOINT : paper) << 4);
     }
-    _Print(SOURCE_TOP - 1,SIDE,SIDE_WIDTH,TITLE,PAPER,"Locals");
+    _Print(SOURCE_TOP - 1,SIDE,SIDE_WIDTH,NAME,PAPER,"Locals");
     for (int i = 0;i < LOCAL_ROWS - 1 && P8GetLocal(level,i,name,sizeof(name),value,SIDE_WIDTH - 1);i++) {
-        snprintf(text,sizeof(text),"%s = %s",name,value);
-        _Print(SOURCE_TOP + i,SIDE,SIDE_WIDTH,INK,PAPER,text);
+        _Named(SOURCE_TOP + i,SIDE,SIDE_WIDTH,name,value);
     }
-    _Print(CALLS_TOP - 1,SIDE,SIDE_WIDTH,TITLE,PAPER,"Called from (F4)");
+    _Print(CALLS_TOP - 1,SIDE,SIDE_WIDTH,NAME,PAPER,"Called from (F4)");
     for (int i = 0;i < CALL_ROWS && i < levels;i++) {
         const int at = P8GetLevel(i,name,sizeof(name));
         snprintf(text,sizeof(text),"%5d %s",at,name);
-        _Print(CALLS_TOP + i,SIDE,SIDE_WIDTH,INK,(i == level) ? CURRENT : PAPER,text);
+        _Print(CALLS_TOP + i,SIDE,SIDE_WIDTH,(i == level) ? HERE : VALUE,PAPER,text);
+        for (int x = 0;x < 5 && i != level;x++) cells[CALLS_TOP + i][SIDE + x].colours = NAME | PAPER << 4;
     }
     if (showsMemory) {
-        _Print(BELOW_TOP - 1,0,COLUMNS,TITLE,PAPER,"Memory (F3 : globals)");
+        _Print(BELOW_TOP - 1,0,COLUMNS,NAME,PAPER,"Memory (F3 : globals)");
         for (int row = 0;row < BELOW_ROWS;row++) {
             const uint16_t from = address + row * 16;
             int n = snprintf(text,sizeof(text),"%04x  ",from);
@@ -162,23 +168,23 @@ static void _Draw(void) {
             text[n++] = ' ';
             for (int i = 0;i < 16;i++) { const uint8_t c = P8Peek(from + i);text[n++] = (c < 32 || c > 126) ? '.' : c; }
             text[n] = '\0';
-            _Print(BELOW_TOP + row,0,COLUMNS,INK,PAPER,text);
+            _Print(BELOW_TOP + row,0,COLUMNS,VALUE,PAPER,text);
+            for (int x = 0;x < 4;x++) cells[BELOW_TOP + row][x].colours = NAME | PAPER << 4;
         }
     } else {
-        _Print(BELOW_TOP - 1,0,COLUMNS,TITLE,PAPER,"Globals (F3 : memory)");
+        _Print(BELOW_TOP - 1,0,COLUMNS,NAME,PAPER,"Globals (F3 : memory)");
         const int width = COLUMNS / BELOW_COLUMNS;
         int total = 0;
         while (P8GetGlobal(total,name,sizeof(name),value,2)) total++;
         while (globalsFrom >= total && globalsFrom > 0) globalsFrom -= BELOW_ROWS;
         for (int i = 0;i < BELOW_ROWS * BELOW_COLUMNS && globalsFrom + i < total;i++) {
             if (globalsFrom + i == 0) P8GetGlobal(0,name,sizeof(name),value,width); else P8GetGlobal(globalsFrom + i,name,sizeof(name),value,width);
-            snprintf(text,sizeof(text),"%s = %s",name,value);
-            _Print(BELOW_TOP + i % BELOW_ROWS,i / BELOW_ROWS * width,width - 1,INK,PAPER,text);
+            _Named(BELOW_TOP + i % BELOW_ROWS,i / BELOW_ROWS * width,width - 1,name,value);
         }
     }
     P8GetSource(chosen,text,sizeof(text));                                          // All of a long line
-    if ((int)strlen(text) > SOURCE_WIDTH - 7) _Print(ROWS - 2,0,COLUMNS,INK,CHOSEN,text);
-    _Print(ROWS - 1,0,COLUMNS,DIM,PAPER,"F5 run  F7 step  F8 step over  F6 step out  F9 breakpoint  F2 here  F4 caller  F3 memory  F1 restart  TAB");
+    if ((int)strlen(text) > SOURCE_WIDTH - 7) _Print(ROWS - 2,0,COLUMNS,VALUE,CHOSEN,text);
+    _Print(ROWS - 1,0,COLUMNS,NAME,PAPER,"F5 run  F7 step  F8 step over  F6 step out  F9 breakpoint  F2 here  F4 caller  F3 memory  F1 restart  TAB");
     _Show();
 }
 
