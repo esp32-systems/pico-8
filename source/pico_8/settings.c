@@ -28,8 +28,8 @@
 #define DIRECTORY       "/"
 #define FILE_NAME       "/pico_8.cfg"
 #else
-#define DIRECTORY       "/pico_8"
-#define FILE_NAME       "/pico_8/pico_8.cfg"                                                  // The rest of the card is for other things.
+#define DIRECTORY       "/pico-8"
+#define FILE_NAME       "/pico-8/pico_8.cfg"                                                  // The rest of the card is for other things.
 #endif
 #define FILE_SIZE       (2048)                                                      // The most that is read
 #define USUAL_VOLUME    (70)

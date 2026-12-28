@@ -24,7 +24,7 @@
 #ifdef RUNTIME
 #define HOME            ""
 #else
-#define HOME            "/pico_8"
+#define HOME            "/pico-8"
 #endif
 #define SAVES           HOME "/saves"
 #define MOST_FILE       (4 * 1024 * 1024)

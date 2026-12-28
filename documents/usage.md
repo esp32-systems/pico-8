@@ -60,11 +60,11 @@ A cartridge that asks for the keyboard and mouse gets them.
 
 ## The menu
 
-Arrow keys move and change, and RETURN chooses. The cartridge stops while it is open. What you choose is kept in `pico_8.cfg`, which is in `/pico_8` on the board.
+Arrow keys move and change, and RETURN chooses. The cartridge stops while it is open. What you choose is kept in `pico_8.cfg`, which is in `/pico-8` on the board.
 
 "Its own" are what the cartridge adds to the menu, with `menuitem()`.
 
-What cartridges save, with `cartdata()`, is in `/pico_8/saves` on the board, and `saves` on the PC's storage.
+What cartridges save, with `cartdata()`, is in `/pico-8/saves` on the board, and `saves` on the PC's storage.
 
 ## The debugger
 
