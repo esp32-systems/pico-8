@@ -1,8 +1,8 @@
 # Changes
 
-## Not released yet
+## 28th December 2026 : version 1.2
 
-- **On the SD card, everything is in `/pico-8`.** It was `/pico_8` for the rest. Move yours, or it won't find them.
+- **On the SD card, everything is in `/pico-8`.** It was `/pico_8`. Move yours, or it won't find them.
 
 ## 28th December 2026 : version 1.1
 
