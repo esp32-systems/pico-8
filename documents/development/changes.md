@@ -1,9 +1,10 @@
 # Changes
 
-## 28th December 2026 : version 1.2
+## 29th December 2026 : version 1.2
 
 - **On the SD card, everything is in `/pico-8`.** It was `/pico_8`. Move yours, or it won't find them.
 - **The menu's lists start in `/pico-8`**, if it is there and nothing has been chosen yet, and not at the top of the card.
+- **The lists of files show everything.** What can't be used here is grey, after the rest.
 
 ## 28th December 2026 : version 1.1
 
