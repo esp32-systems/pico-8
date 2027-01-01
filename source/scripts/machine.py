@@ -24,7 +24,7 @@ FRAME_RATE = 60
 JOYSTICK = { "left":1,"right":2,"up":4,"down":8,"o":16,"x":32 }
 PLAYERS = { str(n + 1):str(n) for n in range(8) }
 JOYSTICK_WORD = "BUTTONS"
-START_DIRECTORY = "/pico-8"
+START_DIRECTORY = "/software/pico-8"
 
 ALIASES.update({ "buttons":"joy" }) # Old words for them
 

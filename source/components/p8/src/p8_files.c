@@ -24,7 +24,7 @@
 #ifdef RUNTIME
 #define HOME            ""
 #else
-#define HOME            "/pico-8"
+#define HOME            "/software/pico-8"
 #endif
 #define SAVES           HOME "/saves"
 #define MOST_FILE       (4 * 1024 * 1024)
@@ -155,7 +155,7 @@ static bool _Saved(const char *id,uint8_t *data,bool writes) {
     char name[FS_MAXFILENAMESIZE+1];
     snprintf(name,sizeof(name),"%s/%s.dat",SAVES,id);
     if (!STGIsAvailable()) return false;
-    if (writes) { if (HOME[0]) FSCreateDirectory(HOME); FSCreateDirectory(SAVES); }
+    if (writes) { if (HOME[0]) FSCreateDirectory("/software"),FSCreateDirectory(HOME); FSCreateDirectory(SAVES); }
     const int32_t h = FSOpenMode(name,writes ? FSMODE_WRITE | FSMODE_CREATE : FSMODE_READ);
     if (h < 0) return false;
     const bool ok = (writes ? FSWrite(h,data,256) : FSRead(h,data,256)) == 256;

@@ -91,7 +91,7 @@ static bool drawBox = true;                                                     
  */
 static void _StartAtHome(void) {
     FSOBJECTINFO info;
-    if (strcmp(directory,"/") == 0 && FSStatus("/pico-8",&info) >= 0 && info.isDirectory) strcpy(directory,"/pico-8");
+    if (strcmp(directory,"/") == 0 && FSStatus("/software/pico-8",&info) >= 0 && info.isDirectory) strcpy(directory,"/software/pico-8");
 }
 
 static void _Close(void);

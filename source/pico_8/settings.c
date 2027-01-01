@@ -28,8 +28,8 @@
 #define DIRECTORY       "/"
 #define FILE_NAME       "/pico_8.cfg"
 #else
-#define DIRECTORY       "/pico-8"
-#define FILE_NAME       "/pico-8/pico_8.cfg"                                                  // The rest of the card is for other things.
+#define DIRECTORY       "/software/pico-8"
+#define FILE_NAME       "/software/pico-8/pico_8.cfg"                               // The rest of the card is for other things.
 #endif
 #define FILE_SIZE       (2048)                                                      // The most that is read
 #define USUAL_VOLUME    (70)
@@ -91,7 +91,7 @@ bool SETSave(void) {
     if (FILWhere()[0] != '\0') snprintf(lastCart,sizeof(lastCart),"%s",FILWhere());
     if (lastCart[0] != '\0') size += snprintf(data + size,sizeof(data) - size,"cartridge %s\n",lastCart);
     if (size >= (int)sizeof(data)) return false;
-    if (STGIsAvailable()) FSCreateDirectory(DIRECTORY);                             // A new card hasn't got it.
+    if (STGIsAvailable()) FSCreateDirectory("/software"),FSCreateDirectory(DIRECTORY); // A new card hasn't got it.
     int32_t h = STGIsAvailable() ? FSOpenMode(FILE_NAME,FSMODE_WRITE | FSMODE_CREATE) : -1;
     if (h < 0) return false;
     bool ok = FSWrite(h,data,size) == size;
