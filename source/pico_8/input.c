@@ -10,6 +10,7 @@
 // *******************************************************************************************
 //
 //      Ctrl-Esc        Start the cartridge again
+//      Ctrl-F12        Turbo, on or off
 //      P, Enter        The menu, unless the cartridge has the keyboard. (So does a pad's Start)
 //
 //      Player one is the cursor keys, with Z, C or N, and X, V or M. Player two is S F E D, with left Shift or Tab, and A or Q. Each
@@ -32,7 +33,7 @@
 #define A_DEVKIT        (0x5F2D)                                                    // 1 : it has the keyboard and the mouse
 #define A_PAUSE         (0x5F30)                                                    // 1 : not the menu, this time
 
-static volatile bool resetWanted = false,menuWanted = false;
+static volatile bool turboWanted = false,resetWanted = false,menuWanted = false;
 static uint8_t held[8];
 static char *toType = NULL;
 static int typed = 0,swapped = 0;
@@ -50,6 +51,7 @@ static void _KeyChanged(uint8_t code,uint8_t modifiers,bool isDown) {           
     if (DBGKey(code)) return;
     #endif
     if (code == KEY_ESC && (modifiers & CTRL)) resetWanted = true;
+    if (code == KEY_F12 && (modifiers & CTRL)) turboWanted = true;
     if (code == KEY_ENTER || code == KEY_P) menuWanted = true;
 }
 
@@ -105,5 +107,6 @@ void INPUpdate(void) {
         menuWanted = false;
         if (P8Peek(A_PAUSE) & 1) P8Poke(A_PAUSE,0); else if (!hasKeyboard || isStart) MENOpen();
     }
+    if (turboWanted) { turboWanted = false;MCHSetSpeed(MCHGetSpeed() == 0 ? 1 : 0); }
     if (resetWanted) { resetWanted = false;P8Restart(); }
 }

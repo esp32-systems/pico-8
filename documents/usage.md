@@ -54,6 +54,7 @@ Gamepads work too, for up to 8 players. The menu swaps their O and X.
 | Return, P | The menu, unless the cartridge wants them |
 | Print Screen | The menu |
 | Scroll Lock | The debugger |
+| Ctrl-F12 | Turbo : as fast as it will go, and back to normal |
 | Ctrl-Escape | Restart the cartridge |
 
 A cartridge that asks for the keyboard and mouse gets them.
