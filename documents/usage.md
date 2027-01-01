@@ -13,6 +13,7 @@ It needs a C and C++ compiler, CMake and SDL3. `build/pico_8 --help` lists the o
 
 | | |
 | --- | --- |
+| `<file>` | Start this file, from anywhere on the PC. It can be before or after the options |
 | `-start <file>` | A cartridge on the storage |
 | `-load <file>` | The same, from anywhere on the PC |
 | `-speed <n>` | Times real speed, 1 to 16. 0 is flat out |
