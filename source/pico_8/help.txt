@@ -8,4 +8,4 @@ Options :
   -samples <f>     save the sound : 16 bit samples, one channel, 22050Hz
   -type <text>     type this, for a cartridge that uses the keyboard : \n is RETURN
 
-Print Screen is the menu, and Scroll Lock the debugger. Ctrl-Escape restarts the cartridge.
+Ctrl-F11 is the menu, and Scroll Lock the debugger. Ctrl-Escape restarts the cartridge.

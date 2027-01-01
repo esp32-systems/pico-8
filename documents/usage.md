@@ -36,7 +36,7 @@ Copy it anywhere on the SD card, or send it to the board with `control.py put`. 
 
 ## Starting a cartridge
 
-Print Screen, then "Start a cartridge". A letter goes to the next name that starts with it. ESC closes the list.
+Ctrl-F11, then "Start a cartridge". A letter goes to the next name that starts with it. ESC closes the list.
 
 The last one chosen starts by itself the next time, unless the menu says not to.
 
@@ -53,7 +53,7 @@ Gamepads work too, for up to 8 players. The menu swaps their O and X.
 | | |
 | --- | --- |
 | Return, P | The menu, unless the cartridge wants them |
-| Print Screen | The menu |
+| Ctrl-F11 | The menu |
 | Scroll Lock | The debugger |
 | Ctrl-F12 | Turbo : as fast as it will go, and back to normal |
 | Ctrl-Escape | Restart the cartridge |
@@ -90,7 +90,7 @@ It has the program, the function's local variables, who called it, and the globa
 
 ## Controlling it from the PC
 
-`source/scripts/control.py` controls the emulator from a PC while it runs : the board, over its USB-C cable, or with `-r` the PC version, if that was started with `-control`. It copies files, starts programs, presses keys, takes pictures, reads and changes memory, and measures the speed. [control.md](control.md) has all its commands, as `-h` does.
+`source/scripts/control.py` controls the emulator from a PC while it runs : the board, over its USB-C cable, or with `-r` the PC version, if that was started with `-control`. In the Windows and Linux downloads it is beside the emulator, as `control.py`, and needs Python 3. It copies files, starts programs, presses keys, takes pictures, reads and changes memory, and measures the speed. [control.md](control.md) has all its commands, as `-h` does.
 
 ```
 control.py start /game.p8   start a cartridge

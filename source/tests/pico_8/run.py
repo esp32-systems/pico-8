@@ -228,7 +228,7 @@ def Control(work):
         shot = os.path.join(work,"s.png")
         Do("key","scroll");Do("shot",shot)
         Check("The debugger's screen",os.path.getsize(shot) > 3000)
-        Do("key","scroll");Do("key","print");Do("shot",shot)
+        Do("key","scroll");Do("key","ctrl+f11");Do("shot",shot)
         Check("The menu",os.path.getsize(shot) > 3000)
     finally:
         p.terminate();p.wait()
